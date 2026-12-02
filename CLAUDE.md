@@ -1317,7 +1317,11 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   #/mygm (not MyGM+) asks for it FIRST (.tf-form), then the Google sign-in + approved team as before. Remembered per device in
   localStorage tf-open = the hash (a new password = everyone locked out again); TF_SESSION when storage is blocked. The MyGM
   button inside the Commish office is gone (MyGM+ stays there). Checked: locked item, wrong password refused, unlock -> MyGM
-  sign-in gate + sidebar link, Lock -> password screen again.
+  sign-in gate + sidebar link, Lock -> password screen again. UNDONE Nov 28 2026 (owner: "move MyGM back behind commish, I still
+  have some polishing to do on it and want to remove access"): the sidebar no longer draws testNav (code + TESTER_SHA256 kept for
+  later); renderMyGM asks the COMMISH passcode first on BOTH pages (COMMISH_OPEN / cm-open), then MyGM's Google sign-in gate as
+  before; the office's .cm-plus strip has MyGM + MyGM+ again. Checked in the preview: no sidebar section, #/mygm = passcode
+  screen, office -> MyGM = sign-in gate.
 - NAV ORDER + TROPHY ROOM IN MY DESK (owner, Nov 14 2026): MYGM_TABS = Stats (advanced), Rosters, Desk (center), Depth, Coach; the
   Trophy Room tab is gone from the nav and lives in My Desk as a third sub-tab (My Desk / Injury Report / Trophy Room,
   ?tab=desk&view=trophies; renderDesk calls renderTrophyRoom(div, params, { inDesk: true }) = no second team picker; its "here"
@@ -2312,6 +2316,37 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   spots, every one named + matched (2 = Sleeper players with no team: Lovering, Wesley); ORL = ESPN's order exactly;
   Parma auto chart (Haliburton Out ~2 wks -> PG7), ⋮ moves, mouse drag PG -> C, save + auto reset; layouts 320 / 402
   / 1440 (5 columns from 1400px with rank over photo, auto-fill 260px columns below, 1 column under 560px).
+  LOCKED BY SLOT (tab=lockslots; owner, Dec 1 2026: "run and maintain data on every player that has ever been locked and
+  accumulate their locked score in each slot (PG, SG, G, SF, PF, F, C, UTIL) ... every view that rosters has"; "will be
+  implemented in some way on the main site in the future"). Logic `assets/lockslots.js` (no DOM), page `assets/lockslots-ui.js`
+  (renderLockSlots(host, params, h), h = { DATA, esc, gmLoad, gmSave, COMMISH, teamName, playerPhoto } from app.js
+  renderLockSlotsPage), .ls-* at the end of styles.css. SLOT SOURCE: DATA.playerWeeks has no slot, but Sleeper's public
+  /v1/league/{id}/matchups/{w} keeps each team's `starters` in roster_positions order (PG, SG, G, SF, PF, F, C, UTIL, UTIL every
+  season 2023-2026) and that ORDER is intact for old weeks (only their points are broken). Checked Dec 1 2026: all 4,861
+  playerWeeks rows found in their own team's starters that week (0 missing, 0 on another team). data/slot-lineups.json {
+  version SLOTS_VERSION, at, seasons: { s: { pos, weeks: { w: { owner: [starter pids] } } } } } from update.mjs
+  updateSlotLineups (after Defense vs Position; try/catch): a week is read once and kept, read again only if one of its locked
+  rows isn't in its team's saved starters. Pages: loadSlotLineups = the file + any missing week read live (no file yet = every
+  week, ~4 s) + Sleeper's live-week locks (breakdown.js liveLocks rows, placed from that week's live starters; "N live" tag).
+  slotTotals(file, rows, { season, owner, stage }) per player: slots { PG: { p, n } }, p, n, other (no slot found), teams, live.
+  Both UTIL spots = UTIL. SEASONS ARE STRINGS in league.json ("2025"): compare with String(). Page: lists Everyone (every player
+  ever locked, default) / Team (picker; that team's locks only; current roster incl. zero-lock players + checkbox "Include
+  players no longer on the team" = everyone it ever locked, gone ones tagged) / Waiver wire (locked players on no roster today)
+  / League (rostered) / NBA team (picker, Sleeper's team today) / Watchlist (gm-bk-watch) / Trade Block (leagueTradeBlock);
+  season chips + Career (default); All games / Regular season / Playoffs (t R / P; All also counts X consolation games);
+  views Points / Per lock / Locks / Share (slot % of his locked points); position All / PG..C (Sleeper main position);
+  search; sortable headers (numbers high first, names A-Z); 50 rows + Show more; navy footer = every filtered row added up.
+  Cells tinted by that slot's share of his points, his biggest slot gold, tooltips (points, locks, per lock, share). Name =
+  MyGM+ Rosters card (list=league, &fa=1 for free agents) with back pill "Back to Locked by Slot". Phones <= 420: fantasy
+  team moves under the name, no photos. Saved view gm-ls-opts (list, team, nba, season, view, stage, pos, sort, dir, past;
+  'gm-ls-' in SYNCED). Checked Dec 1 2026 (live week 7): 288 players, 4,870 locks (4,861 + 9 live), 184,060 points = slot
+  columns added up; Parma 2025-26 207 locks / 8,501 = playerWeeks, playoffs 9 / 339; every list, view, sort, search, past
+  checkbox; 402 dark + 1024 no page overflow (.ls-card .dvp-ctl minmax(0, 1fr) keeps wide chip rows from widening the page).
+  NOT checked: the first nightly run (look for "Locked by slot:" in the Action log + data/slot-lineups.json).
+  RETIRED PLAYERS (owner, Dec 2 2026, Chris Paul): locked points + slots never depend on Sleeper's player list (playerWeeks,
+  frozen seasons, slot-lineups.json hold ids + points). Sleeper keeps retired players (CP3 id 1339: active false, status RET,
+  no team); the row says "Retired". Names: update.mjs keeps last night's DATA.players name/pos when Sleeper stops listing a
+  player (else build-data would write "Player {id}" site-wide); the page falls back to DATA.players before "Player {id}".
   REPORTS (tab=reports; owner, Oct 28 2026: "all reports show the title with the option to see the report as a
   dropdown"): REPORTS = [{ id, title, sub, run }] in app.js; renderReports draws one betaCard with a <details
   class="rp-item"> per report (closed); opening one calls run() FRESH each time (live Sleeper, so it's always up to

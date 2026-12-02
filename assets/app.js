@@ -35,6 +35,7 @@ import { benchDates, chicagoDate, hintsFor, lawFor, lawMarks, lawPoints, lineupG
 import { planWeek } from './wsp.js';
 import { betaCard, isMyGMPlus, isTestTab, mygmBase, testTabs } from './test-features.js';
 import { dvpChips, renderDefense } from './defense-ui.js';
+import { renderLockSlots } from './lockslots-ui.js';
 import { renderAdvanced } from './advstats-ui.js';
 import { renderContracts } from './contracts-ui.js';
 import { renderSleeperInsider } from './sleeperpriv-ui.js';
@@ -264,7 +265,6 @@ function renderSidebar(page) {
           </a>`).join('')}
       `).join('')}
     </nav>
-    ${testNav(page)}
     <a class="commish-btn${page === 'commish' ? ' active' : ''}" href="#/commish">${icon('lock')}<span>Commish</span></a>
     <div class="sidebar-foot">
       ${themeSwitch()}
@@ -2483,7 +2483,7 @@ function renderCommish(main, params) {
         </div>
       </div>
       <!-- MyGM+ (owner, Nov 9 2026: shown like the sidebar's Commish / MyGM buttons, but only inside the office) -->
-      <div class="cm-plus"><a class="commish-btn mygm-btn" href="#/mygmplus">${icon('clipboard')}<span>MyGM+</span><span class="gm-beta">Beta</span></a></div>
+      <div class="cm-plus"><a class="commish-btn mygm-btn" href="#/mygm">${icon('clipboard')}<span>MyGM</span><span class="gm-beta">Beta</span></a><a class="commish-btn mygm-btn" href="#/mygmplus">${icon('clipboard')}<span>MyGM+</span><span class="gm-beta">Beta</span></a></div>
       <div class="cm-groups">
         ${GROUPS.map(([label, tabs]) => `
           <div class="cm-group-tabs">
@@ -2497,7 +2497,7 @@ function renderCommish(main, params) {
     </div>`;
   const body = $('#cm-body', main);
   paintSync(main);
-  const show = { brief: renderBriefing, coach: renderCoach, dynasty: renderDynasty, prospects: renderProspects, draftscout: renderDraftScout, tracker: renderTracker, trades: renderTrades, managers: renderManagers, scout: renderScouting, waivers: renderWaivers, playoffs: renderPlayoffs, recap: renderRecap, picks: renderPicks, races: renderRaces, hype: renderEarlyHype, wager: renderWagerAdmin, props: renderPropsAdmin, health: renderHealth, breakdown: renderBreakdown, injuries: renderInjuryReport, reports: renderReports, depth: renderDepth, devdash: renderDevDash, defense: renderDefensePage,tradetree: renderTradeTree, lockcard: renderLockCard, advanced: renderAdvancedPage, cards: renderReportCards, contracts: renderContractsPage, sleeper: renderSleeperPage }[tab];
+  const show = { brief: renderBriefing, coach: renderCoach, dynasty: renderDynasty, prospects: renderProspects, draftscout: renderDraftScout, tracker: renderTracker, trades: renderTrades, managers: renderManagers, scout: renderScouting, waivers: renderWaivers, playoffs: renderPlayoffs, recap: renderRecap, picks: renderPicks, races: renderRaces, hype: renderEarlyHype, wager: renderWagerAdmin, props: renderPropsAdmin, health: renderHealth, breakdown: renderBreakdown, injuries: renderInjuryReport, reports: renderReports, depth: renderDepth, devdash: renderDevDash, defense: renderDefensePage,tradetree: renderTradeTree, lockcard: renderLockCard, advanced: renderAdvancedPage, cards: renderReportCards, contracts: renderContractsPage, sleeper: renderSleeperPage, lockslots: renderLockSlotsPage }[tab];
   CM_REDRAW = () => show(body, params).catch(() => {});
   show(body, params).catch(err => {
     body.innerHTML = `<section class="card"><p class="empty">Couldn’t load this report: ${esc(err.message)}</p></section>`;
@@ -2546,30 +2546,29 @@ async function renderMyGM(main, params) {
   // show more there later); MyGM (#/mygm) is the managers' page.
   const plus = isMyGMPlus();
   const title = plus ? 'MyGM+' : 'MyGM';
-  if (!plus && !testOpen()) { // Test Features password first (owner, Nov 14 2026)
+  // BACK BEHIND THE COMMISH PASSCODE (owner, Nov 28 2026: "move MyGM back behind commish ... remove access"): both pages ask for
+  // the office passcode first (same session flag); MyGM then still needs the Google sign-in + approved team. The sidebar's
+  // Test Features section (testNav, test password) is no longer drawn; its code is kept for when MyGM opens up again.
+  if (!COMMISH_OPEN) {
     main.innerHTML = `
       <div class="page">
         <section class="card cm-lock">
-          <div class="page-icon">${icon('lock')}</div>
-          <h1>Test Features</h1>
-          <p class="card-sub">MyGM is being tested. Enter the test password to open it on this device.</p>
-          <form class="cm-form tf-form" autocomplete="off">
-            <input type="password" id="tf-code" placeholder="Password" aria-label="Test features password" autocomplete="off" autofocus>
-            <button class="btn" type="submit">Unlock</button>
+          <div class="page-icon">${icon('clipboard')}</div>
+          <h1>${title}</h1>
+          <p class="card-sub">Commish only: enter the passcode to open ${title}.</p>
+          <form class="cm-form" autocomplete="off">
+            <input type="password" id="cm-code" placeholder="Passcode" aria-label="Passcode" autocomplete="off" autofocus>
+            <button class="btn" type="submit">Open</button>
           </form>
-          <p class="cm-error" id="tf-error" hidden>Wrong password.</p>
+          <p class="cm-error" id="cm-error" hidden>Wrong passcode.</p>
         </section>
       </div>`;
-    $('.tf-form', main).addEventListener('submit', async e => {
+    $('.cm-form', main).addEventListener('submit', async e => {
       e.preventDefault();
-      if (await checkTester($('#tf-code', main).value)) {
-        try { localStorage.setItem('tf-open', TESTER_SHA256); } catch { /* storage blocked: unlocked for this visit only */ }
-        TF_SESSION = true;
-        renderSidebar('mygm');
-        renderMyGM(main, route().params);
-      } else { $('#tf-error', main).hidden = false; $('#tf-code', main).select(); }
+      if (await checkPasscode($('#cm-code', main).value)) { COMMISH_OPEN = true; cmFlag(true); renderMyGM(main, route().params); }
+      else { $('#cm-error', main).hidden = false; $('#cm-code', main).select(); }
     });
-    $('#tf-code', main).focus();
+    $('#cm-code', main).focus();
     return;
   }
   if (!plus) {
@@ -2604,27 +2603,6 @@ async function renderMyGM(main, params) {
     const tabId = params.get('tab') ?? MYGM_DEFAULT;
     if (!['rosters', 'depth'].includes(tabId) || // Depth Chart too (owner, Nov 11 2026): other teams read-only (renderDepth foreign)
        !DATA.seasons.at(-1).teams.some(t => t.owner === params.get('team'))) params.set('team', acct.owner);
-  } else if (!COMMISH_OPEN) {
-    main.innerHTML = `
-      <div class="page">
-        <section class="card cm-lock">
-          <div class="page-icon">${icon('clipboard')}</div>
-          <h1>${title}</h1>
-          <p class="card-sub">Commish only: enter the passcode to open ${title}.</p>
-          <form class="cm-form" autocomplete="off">
-            <input type="password" id="cm-code" placeholder="Passcode" aria-label="Passcode" autocomplete="off" autofocus>
-            <button class="btn" type="submit">Open</button>
-          </form>
-          <p class="cm-error" id="cm-error" hidden>Wrong passcode.</p>
-        </section>
-      </div>`;
-    $('.cm-form', main).addEventListener('submit', async e => {
-      e.preventDefault();
-      if (await checkPasscode($('#cm-code', main).value)) { COMMISH_OPEN = true; cmFlag(true); renderMyGM(main, route().params); }
-      else { $('#cm-error', main).hidden = false; $('#cm-code', main).select(); }
-    });
-    $('#cm-code', main).focus();
-    return;
   }
   if (params.get('tab') === 'contracts') { const q = new URLSearchParams(params); location.replace(`#/commish?${q}`); return; } // old link: Contracts is a Test feature again
   if (params.get('tab') === 'trophies') { const q = new URLSearchParams(params); q.set('tab', 'desk'); q.set('view', 'trophies'); location.replace(`${mygmBase()}?${q}`); return; } // old link: Trophy Room lives in My Desk
@@ -2994,6 +2972,8 @@ async function loadLawSrc(fresh = false) {
 
 // Defense vs Position (Test features, owner Nov 2 2026): the page lives in assets/defense-ui.js.
 const renderDefensePage = (body, params) => renderDefense(body, params, { DATA, esc, gmLoad, gmSave, COMMISH, teamName });
+// Locked by Slot (Test features, owner Dec 1 2026): every locked score split by lineup slot (assets/lockslots-ui.js).
+const renderLockSlotsPage = (body, params) => renderLockSlots(body, params, { DATA, esc, gmLoad, gmSave, COMMISH, teamName, playerPhoto });
 // Advanced Stats (Test features, owner Nov 4 2026): page in advstats-ui.js, logic in advstats.js.
 const renderAdvancedPage = (body, params) => renderAdvanced(body, params, { DATA, esc, gmLoad, gmSave, COMMISH, teamName, me: route().page === 'mygm' && MYGM_ME ? MYGM_ME : COMMISH });
 // Contracts (Test features, owner Nov 7 2026): page in contracts-ui.js, logic in leaguecontracts.js.

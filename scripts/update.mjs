@@ -85,6 +85,13 @@ for (const [s, S] of Object.entries(weekFix.official.seasons)) {
 const guard = guardSeason(pulled, previous, (await readJson('data/week-guard.json')) ?? {});
 const data = guard.data;
 for (const line of guard.log) console.log(line);
+// Retired / removed players (owner, Dec 2 2026: "chris paul is retired, we won't lose his data when he is removed from
+// sleeper?"): locked points never depend on Sleeper's player list, but names do. A player Sleeper no longer lists comes back
+// as "Player {id}"; keep last night's real name / position instead, so he stays readable everywhere.
+for (const [pid, p] of Object.entries(previous?.players ?? {})) {
+  const now = data.players?.[pid];
+  if (p?.n && !/^Player \d+$/.test(p.n) && (!now || /^Player \d+$/.test(now.n))) (data.players ??= {})[pid] = { ...p, ...(now?.t ? { t: now.t } : {}) };
+}
 await writeFile('data/week-guard.json', JSON.stringify(guard.state, null, 1));
 
 // A newly completed season is frozen once it passes every check and matches
@@ -434,6 +441,16 @@ try {
   await writeFile('data/defense.json', JSON.stringify(dvp));
 } catch (e) {
   console.log(`Defense vs position skipped: ${e.message}`);
+}
+
+// Locked by Slot (Test features, owner Dec 1 2026): each finished week's lineups (which slot every starter was in) ->
+// data/slot-lineups.json (assets/lockslots.js). A week is read once and kept. Never stops the update.
+try {
+  const { updateSlotLineups } = await import('../assets/lockslots.js');
+  const sl = await updateSlotLineups(data, await readJson('data/slot-lineups.json'), { log: m => console.log(m) });
+  await writeFile('data/slot-lineups.json', JSON.stringify(sl));
+} catch (e) {
+  console.log(`Locked by slot skipped: ${e.message}`);
 }
 
 // Advanced Stats (Test features, owner Nov 4 2026): every NBA team-game's totals + every player's totals per NBA team,

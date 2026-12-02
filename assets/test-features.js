@@ -24,6 +24,8 @@ export const TEST_FEATURES = [
   { id: 'sleeper', label: 'Sleeper Insider', since: '2026-11-08' },
   // Contract Sandbox (owner, Nov 7 2026): was MyGM's first tab Nov 8-9 2026, moved back here ("we won't worry about it now").
   { id: 'contracts', label: 'Contract Sandbox', since: '2026-11-07' },
+  // Locked by Slot (owner, Dec 1 2026): every player ever locked, his locked points per lineup slot (PG ... UTIL), Rosters' lists.
+  { id: 'lockslots', label: 'Locked by Slot', since: '2026-12-01' },
 ];
 
 export const BETA = '<span class="gm-beta">Beta</span>';

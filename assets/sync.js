@@ -36,6 +36,7 @@ export const SYNCED = [
   'gm-block-', // trade block per team
   'gm-eval', // Evaluate a trade draft
   'gm-dyn-', // Dynasty tab filters (full / pos / hidetaxi / sec)
+  'gm-ls-', // Locked by Slot (Test features) list / view / sort
   'gm-tracker-seen-', // Team tracker "New" marker
   'gm-inj-', // injury news already seen
   'wager-saved', // Wager Weeks results waiting for GitHub
