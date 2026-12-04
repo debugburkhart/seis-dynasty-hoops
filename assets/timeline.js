@@ -88,7 +88,7 @@ export function buildTimeline(DATA, { rules = [], leagueStart, name }) {
       const final = DATA.games.find(g => g.s === s.season && g.label === 'Championship');
       const won = final && (final.a === s.champion ? [final.ap, final.bp, final.b] : [final.bp, final.ap, final.a]);
       events.push({
-        icon: 'trophy', kind: 'title', who: s.champion, title: 'took the title',
+        icon: 'trophy', kind: 'title', who: s.champion, title: 'took the title', final: won ? { us: won[0], them: won[1], ru: won[2] } : null,
         note: [DATA.owners[s.champion]?.teams?.[s.season], won ? `def. ${name(won[2])} ${n(won[0])}–${n(won[1])}` : ''].filter(Boolean).join(' · '),
         link: '#/awards',
       });
@@ -122,7 +122,7 @@ export function buildTimeline(DATA, { rules = [], leagueStart, name }) {
     const top = draft?.picks.find(p => p.no === 1);
     if (top) {
       events.push({
-        icon: 'cap', kind: 'draft', title: `${draft.kind === 'startup' ? 'Startup' : 'Rookie'} draft`,
+        icon: 'cap', kind: 'draft', pid: top.pid, o: top.o, title: `${draft.kind === 'startup' ? 'Startup' : 'Rookie'} draft`,
         note: `${DATA.players?.[top.pid]?.n ?? 'Player'} went 1.01 to ${name(top.o)} · ${draft.picks.length} picks`,
         link: `#/draft-history?season=${s.season}`,
       });

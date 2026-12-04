@@ -244,10 +244,12 @@ export function standings(DATA, { period = 'all', stage = 'regular' } = {}) {
     const bySeason = mine.map(s => {
       const one = headToHead(DATA, [s.season], types)[o] ?? { w: 0, l: 0, t: 0, pf: 0, pa: 0, g: 0 };
       const m1 = medianResults(DATA, [s.season])[o] ?? { w: 0, l: 0, t: 0 };
-      return { s: s.season, ...one, median: m1, place: place[s.season]?.[o], champion: s.champion === o, complete: s.status === 'complete' };
+      const off = { w: 0, l: 0, t: 0 };
+      for (const m of DATA.medianGames ?? []) if (withMedian && m.s === s.season && m.o === o) off[m.res === "W" ? "w" : m.res === "L" ? "l" : "t"]++;
+      return { s: s.season, ...one, h2h: { w: one.w, l: one.l, t: one.t }, all: { w: one.w + off.w, l: one.l + off.l, t: one.t + off.t }, median: m1, place: place[s.season]?.[o], champion: s.champion === o, complete: s.status === "complete" };
     });
     return {
-      owner: o, w, l, t, g: w + l + t,
+      owner: o, w, l, t, g: w + l + t, h2h: { w: h.w, l: h.l, t: h.t },
       pct: w + l + t ? (w + t / 2) / (w + l + t) : 0,
       pf: r1(h.pf), pa: r1(h.pa),
       pps: mine.length ? r1(h.pf / mine.length) : 0,

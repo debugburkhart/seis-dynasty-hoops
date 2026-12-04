@@ -115,8 +115,102 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   down to its exact score on the axis (.pwr-leads, dot .pwr-axis i), dashed 50 line; no stacking lanes any more.
   Checked preseason 2026 at 320 dark + desktop. Checked 2026 wk 6 + wk 1, 2024-25 (21 weeks)
   at 320 / 402 dark + desktop, no overflow, no console errors.
-  Next (owner's
-  go-ahead): restyle other pages one at a time.
+  TRANSACTIONS REDESIGNED (Dec 4 2026, owner "keep up with the redesign"; .txx-* at the end of styles.css; renderTransactions +
+  txxRow / txxTrade / txxPlayer / txxPick in app.js, txValue + pickOwner kept, old txRow / tradeBody / txFlow / playerTag gone):
+  navy header = the Ledger as a scoreboard (Trades, Waiver claims, Adds and drops, Total moves, Busiest / Activity rank), move-type
+  tabs with counts (.txx-tabs, scroll sideways on phones), Season / Manager pickers (.rx-filters f-two, select[data-t]); then
+  hx-grid: left = week timeline (.txx-week, light rows .txx-row with a kind-colored left edge: trade gold, waiver green, FA teal,
+  drop red, commish violet; manager avatars, player headshots, picks as navy "R1" discs, trade sides with each side's net, Value
+  Desk number + "Full trade" link to Rivalry), "Show N more" keeps the scroll spot; right (.txx-aside) = Best pickups (top 5 by
+  locked points in scope), Biggest trade wins (top 5 by net), Most active (bars, the picked manager gold), How the Value Desk works
+  fold. One column under 1100px. Checked 320 dark, 402 light + dark, 1004, 1440: no overflow, filters, Show more, no script errors.
+  RULEBOOK REDESIGNED (Dec 4 2026, owner "Rulebook next"; .rlx-* at the end of styles.css, renderRules in app.js): navy header
+  (counts Rules / Points / Changes / New this season reuse .txx-board, a search box #rlx-q, eras + Rule changes as .txx-tabs jump
+  links), then .rlx-grid: sticky table of contents (#rlx-toc, desktop only, New tags, dims non-matches) + the rules as open
+  sections (navy number tile, uppercase title, numbered points at 16px reading size, changed point = gold left edge + note, point
+  added later = green edge); search filters as you type (accent-insensitive, <mark> highlights, "N of 9 rules mention ..."); TOC
+  click scrolls + flashes the rule. Rule changes list = colored kind chips + links to each rule. Checked 320 / 402 dark, 1004.
+  WEEKLY PROPS REDESIGNED (Dec 4 2026, owner "Weekly Props next"; .prx-* at the end of styles.css, renderProps in app.js):
+  navy header = ticket board (.txx-board.prx-board, --n columns: Locks in countdown #pr-cd (no "in", no parentheses) / Status
+  Locked or Final; Your picks #pr-n + #pr-saved while picking, or Your score when final; All 10 in (open) / Pickers (locked);
+  The site's score when final) + weeks as .txx-tabs (small open / locked / final) + season pills when 2+ seasons; sign-in /
+  claim box (memberBox) as a white strip .prx-acct; then hx-grid: props grouped Spreads (blue edge) / Totals (gold) / Player
+  props (teal) / Week props (violet, top + game), big option buttons (.pr-opt kept, navy + gold when picked, green when it hit,
+  pickers + gold Site chip under it); right = Who's in / week scores as bar rows (.prx-in), Standings (.pr-bt + #pr-board kept),
+  How lines are set fold. Handlers unchanged. Checked open week 8 + final week 6 at 320 / 402 dark, 1004 (local props.json);
+  real picking needs a signed-in, approved manager (not tested here).
+  AWARDS REDESIGNED (Dec 4 2026, owner "Awards next"; .awx-* at the end of styles.css, renderAwards in app.js; award data,
+  races and rules text unchanged, the old .aw-race / .aw-more / .aw-rules styles are reused inside): navy header (.txx-board
+  .awx-board: Banners, Champions, Most banners (or "Repeat champions 0" while nobody has two), Defending champion with avatar)
+  + every season as a .txx-tabs jump link (data-jump, + How it works). Left: one banner per season (#aw-{season}): navy
+  pennant .awx-flag (gold rod on top, notched bottom via clip-path; season, champion avatar + team + manager, final score,
+  record + seed, Championship MVP with photo), then the 9 awards as rows .awx-aw (number, label, winner, folds) with the
+  winner's photo / manager avatar on the right (team awards = 3 stacked headshots; hidden <= 360px), standings link. Right:
+  Champions (avatar, seasons, a gold pennant per banner) + Most decorated (top 8 players by banner mentions, counted from
+  the banners). Rules in a fold at the bottom (#aw-how, opened by its tab). Old Dynasty / The field cards are gone.
+  Checked 320 / 402 dark, 1004 + 1440 light, no overflow, no script errors.
+  TRADE COURT REDESIGNED (Dec 4 2026, owner "trade court next"; .tcx-* at the end of styles.css, renderCourt / courtCard /
+  courtAsset in app.js; voting, tally and Firestore unchanged): navy header (.txx-board: Cases, Verdicts, Awaiting jurors,
+  Votes cast = filled by draw() once the votes load, ids tcx-n/v/w/c) + seasons as .txx-tabs with case counts; hx-grid: left =
+  cases (navy head with the big case number, manager avatars per side, player headshots .tcx-ph instead of the position badge,
+  picks as navy R discs, cool-grey ruling foot, ruling buttons auto-fill 190px wide); right = sign-in strip (.tc-me kept),
+  The docket (every case this season: number, avatars, week, status chip #tcx-st-N = verdict / "N of 3" / Split jury, green ring
+  = you voted; tap scrolls + rings the case), How it works fold. Under 1100px the side column moves on top and the docket hides.
+  Checked 320 / 402 dark, 1440 light with the real votes (2026-27: 12 cases, 5 verdicts, 33 votes), no overflow, no script errors.
+  PLAYER INDEX REDESIGNED (Dec 4 2026, owner "Player Index next"; .pix-* at the end of styles.css, piRow / piResults /
+  renderPlayers in app.js; players.js unchanged): navy header (search #pi-q in place, .txx-board Players / Locked points / Most
+  points / Best per start with photos), seasons as .txx-tabs, Manager + Rank by pickers (.rx-filters f-two); hx-grid: left =
+  rows .pix-row (rank, headshot, name + bar vs the top value, avatars of the managers who started him, big value of the sort),
+  tap = his fantasy teams (avatar, team names, seasons, weeks, share bar) + season tiles; right = Best per start (5+), Most
+  weeks started, Most fantasy teams (tap = searches him), How it works fold. Checked 402 dark + ~800 light, no overflow.
+  STANDINGS TABLE REDESIGNED (Dec 4 2026, owner "redesign standings > standings, include H2H wins and median win views"; .stx-*
+  at the end of styles.css, renderStandingsTable + ST_RECS / stRec / stPct in app.js): standingsHero(tab, sub, extra, foot)
+  takes a leaders board (Best record / Best head-to-head / Best vs median / Most points per season) and a foot = RECORD tabs
+  Overall (Sleeper's count: H2H + median games) / Head-to-head (matchups only) / Vs median (every regular week vs the league
+  median, all seasons) via ?rec=all|h2h|median, plus Season / Games / Rank by pickers. standings.js rows now carry h2h {w,l,t}
+  and bySeason[].h2h / .all (H2H + that season's official median games). RANK_BY = wins / pct (of the picked record) / pps / pf
+  / titles; old ?by=median links open Vs median by win %; Playoffs = head-to-head only, no record tabs. Table: sortable W / Win %
+  / Pts per season / Total pts / Titles headers, win % bar, title pennants; under 1240px the points columns hide, phones show
+  rank, manager (other two records small) and the sorted value; tap = every season with all three records. Home's All-time
+  leaders "Median %" still works (own fallback in homeStandingsRows). Checked 402 dark (all 3 views + Playoffs), ~800 light.
+  LOCKS LEFT (owner, Dec 4 2026: "include how many locks left each team has on the home and other relevant screens"):
+  locksLeft(n) in app.js = "N locks left" / "no locks left", n = liveTeamScores teams[o].open (unlocked starters with games
+  left). Home Main event rows: gold chip .hx-locks under each team (live week, lock data readable). Matchup Hype: the label
+  under each big score (lkNote), the lead line names both teams' locks left, full slate "locked · 6–6 locks left". Checked live
+  week 7 Friday: 6 / 6 on the Main event, slate 3–3, 4–6, 1–3.
+  4-stat headers on phones (.sx/.pix/.awx/.tcx-board): last stat no longer spans both columns.
+  TIMELINE REDESIGNED (Dec 4 2026, owner "Timeline next"; .tlx-* at the end of styles.css, renderTimeline + TL_KINDS /
+  TL_FILTER in app.js; timeline.js events now also carry final { us, them, ru } on the title and pid / o on the draft): navy
+  header (Seasons, Champions with avatars, Rule changes, League changes), season jump bar (.txx-tabs, data-jump, smooth scroll,
+  no hash change) and kind filters (Everything / Champions / Rules / League settings / Drafts; client-side via data-f on .tlx
+  + data-k on rows; a season with none says so). Spine: each season = sticky year marker (desktop) + dot, navy champion card
+  (avatar, team, runner-up, final score; season in progress = "Title still up for grabs" + the current leader), tiles Best
+  record / Most points (standings() regular season, same as Standings) / 1.01 pick (headshot), then event rows with a colored
+  edge per kind (rule blue, league teal, draft violet, champion gold; explicit ::before colors because dark mode rewrote a
+  var() fallback). Phones: spine on the left, tiles 2 across + the 1.01 tile full width. Checked 320 / 402 dark, ~1000 +
+  1440 light, filters, jump links, no overflow, no script errors.
+  RIVALRY REDESIGNED (Dec 4 2026, owner "Rivalry next"; .rvx-* at the end of styles.css, renderRivalry + rvxMeet in app.js;
+  rivalry(), tradeHistory, trophyDetail, trophyCase, tapeRow unchanged; meetingRow / corner / signature still exist, meetingRow
+  is used by the commish scouting report): navy header = title (the rivalry's name, else "Head to head") + kind pill (major red,
+  minor gold, +N hype), the two managers facing off (.rvx-side a / b mirrored: avatar ring blue / gold, name = invisible select
+  [data-side] picker, team name, big wins, leader gold), trophy image (major) or VS + Swap in the middle, blue / gold tug bar,
+  .txx-board Playoff record / Points here / Best week here / Title meetings, every named rivalry (major then minor) as
+  .txx-tabs. Names scale to their column (.rvx-who container query, font clamp(…, 10.5cqi, …), fits simeoncampbell7 at 320).
+  hx-grid: left = Meetings (.rvx-meets: season / week / playoff tag, both scores with the winner underlined in his color, margin;
+  latest 5 + "Show all N" (showAll kept), Biggest blowout / Closest finish navy cards) + Trade history (section now hx-sec
+  .rvx-trades, restyled scoped); right = The traveling trophy (scoped restyle), Trophy case (compact); Tale of the tape sits in the LEFT column between Meetings and Trade history (owner, Dec 4 2026: "move the tale of the tape back above trade history"). One
+  column under 1100px; phones stack each side (avatar, name, wins) around the middle. ?trade= highlight + Trade Court votes
+  unchanged. Checked 320 / 402 dark, ~1000 + 1440 light, swap, picker, show all, no overflow, no script errors.
+  DRAFT KIT REDESIGNED (Dec 4 2026, owner "Draft Kit next"; .dkx-* + scoped .dkx .dk-* rules in the "DRAFT KIT REDESIGN" block at
+  the end of styles.css): renderDraftKit draws one navy header for all 3 tabs (title, DK_SUB line, draftKitBoard(): Rookie drafts,
+  Rookie picks + graded, Steals, Best report card by GPA with avatar; tabs as .txx-tabs.dkx-tabs; old draftTabs removed). Each tab
+  wraps its pickers in a .dkx-foot that paint() MOVES into the bottom of the header: History = season chips + Highlight select
+  (#dk-manager kept), Grades = By draft / Report cards + season chips (the picker moved out of classView into draftGradesTab).
+  Board logic, tiers, hover cards, future-pick table, trade paths, grades and report cards unchanged; restyled: navy board / table
+  heads, Big Shoulders names, pill tier key, navy Steal / Bust callouts, cool-grey rows. MyGM Report Cards (reportCardsView with
+  only) is outside .dkx, so it keeps its old look. Checked 320 dark (History), 402 dark (Report cards), ~1000 light (all 3 tabs,
+  trade path tap), no overflow, no script errors.
+  Every public page is now in the redesign. Next (owner): anything else he asks for.
 - Home (#/home, the default page; renderHome in app.js): Main event = top of hypeSlate for
   the week the Hype page opens on (preseason: last season's final week + tip-off note). Since Oct 22 2026
   (owner) the card holds EVERY game of that week as slides in hype order (homeSlide per game, kicker says
@@ -319,6 +413,11 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   rookies, award races, dynasty past seasons); past seasons are frozen, the current season still uses the feed.
   SMALL PRINT fpNote(kind) in app.js (.fp-note): 'game' = 2K list card, Season by season, Compare, Injury Report;
   'season' = Awards page (above the lg-fine line), Draft Grades.
+  DRAFT KIT THIS SEASON = GAME BY GAME (owner, Dec 4 2026: Bennett Stirtz 13.2 on the Draft Kit vs 12.9 on Rosters = 4
+  phantom bonuses, +8 FP): draft.js tablePoints(table, scoring, pids) turns the box-score season table (season-stats.json)
+  into draftStats' [pts, gp]. update.mjs (after season stats) overwrites draftStats for every season NOT complete and
+  writes league.json again; app.js draftKitData does the same in the browser with bkSeasonTable (live weeks included), so
+  Draft History / Grades / report cards = Rosters. Completed seasons keep their frozen feed numbers (never rebuilt).
   AWARD RACES SHOW BOTH (owner, Oct 26 2026: "default to Sleeper totals but also show game by game"; commish
   Award races only): renderRaces loads gameByGameTotals(season) (breakdown.js season table, AWARD_SCORING scoring;
   { pid: { fp, gp } }) next to seasonTotals(). MVP, ROY, All-Stars race so far, All-Fantasy, All-Rookie rows: big =
@@ -2812,7 +2911,10 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   (red over), taxi, injured; other lists: players, on rosters here, injured), season chips + list tabs along the bottom; the card below
   is titled Roster / Players. (2) Team list rows grouped by Depth Chart designation (rowsNow reorders, bkGrouped(): Team list +
   gm-bk-grp default on + not sorted by designation; checkbox "Group by designation" in the filter bar), section bars .bk-grp (name, N
-  players, combined FP/G), thin FP/G bar under each name (.bk-fbar-g, --w = % of the team's best, medal color). (3) Season by season:
+  players, combined FP/G), thin FP/G bar under each name (.bk-fbar-g, --w = % of the team's best, medal color). BAR FIX
+  (owner, Dec 4 2026: silver + no-medal bars invisible): .bk-fbar-g = faint full-width track + ::after fill (gold / silver
+  #d3dbe7 / bronze / plain #7d8ca5; navy on the picked tr.on row), and .bk-fbar-g is in theme.js KEEP (dark mode had turned
+  the light grey fills navy). Checked light + dark with a sample table. (3) Season by season:
   column chart (.bk-ych, FP/G per season, split by the fantasy teams that had him via stints; key uses today's team names) with the
   table in a fold .bk-yrfold (closed by default, BK.yrOpen). (4) Transactions = timeline (CSS only, #bk-tx: line + colored dots by kind).
   (5) Badge colors card removed; .bk-gkey under the gauges (chips + "How badges work" fold with the same text, BK.keyOpen; own row via

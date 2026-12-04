@@ -28,6 +28,20 @@ export function seasonPoints(stats, scoring, pids) {
   return out;
 }
 
+// The same [points, games] from a game-by-game season table (breakdown.js season stats: { keys, players: { pid: [values] } },
+// every box score added up). Used for the season in progress (owner, Dec 4 2026): Sleeper's season-total feed credits
+// bonuses players never earned (Bennett Stirtz: 40-pt, 50-pt, 15-ast and 20-reb bonuses, +8), so the Draft Kit said 13.2 a
+// game while Rosters (box scores) said 12.9. Completed seasons keep their frozen numbers.
+export function tablePoints(table, scoring, pids) {
+  const keys = table?.keys ?? [];
+  const stats = {};
+  for (const pid of pids) {
+    const row = table?.players?.[pid];
+    if (row) stats[pid] = Object.fromEntries(keys.map((k, i) => [k, row[i] ?? 0]));
+  }
+  return seasonPoints(stats, scoring, pids);
+}
+
 export const draftedPlayers = DATA => [...new Set((DATA.drafts ?? []).flatMap(d => d.picks.map(p => p.pid)))];
 
 // How much of each league season's NBA regular season has been played (0 to 1).

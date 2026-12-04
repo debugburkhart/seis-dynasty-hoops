@@ -429,6 +429,20 @@ try {
   const { updateSeasonStats } = await import('../assets/breakdown.js');
   const stats = await updateSeasonStats(data, await readJson('data/season-stats.json'), { log: m => console.log(m) });
   await writeFile('data/season-stats.json', JSON.stringify(stats));
+  // Draft Kit (owner, Dec 4 2026): the season in progress counts game by game, like Rosters, not Sleeper's season-total
+  // feed (phantom bonuses). Completed seasons keep their frozen draft stats. league.json is written again with it.
+  const { tablePoints, draftedPlayers } = await import('../assets/draft.js');
+  let patched = 0;
+  for (const s of data.seasons.filter(x => x.status !== 'complete')) {
+    const table = stats.seasons?.[s.season];
+    if (!table?.players || !s.settings?.scoring) continue;
+    const pts = tablePoints(table, s.settings.scoring, draftedPlayers(data));
+    if (!Object.keys(pts).length) continue;
+    (data.draftStats ??= {})[s.season] = pts;
+    patched++;
+    console.log(`Draft stats ${s.season}: ${Object.keys(pts).length} drafted players from box scores (through ${table.through}).`);
+  }
+  if (patched) await writeFile('data/league.json', JSON.stringify(data));
 } catch (e) {
   console.log(`Season stats skipped: ${e.message}`);
 }
