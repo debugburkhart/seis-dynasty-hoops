@@ -253,6 +253,22 @@ async function scoringFor(DATA, season) {
   return s ? (await get(`/v1/league/${s.leagueId}`, {}))?.scoring_settings ?? {} : {};
 }
 
+// Every NBA player's season line (all of the season table, league scoring): the Rosters heat colors rank each stat against
+// it (owner, Dec 4 2026). { pid: { tot, avg } }, cached 2 min like the table.
+const POOLS = {};
+export async function statPool(DATA, season) {
+  const hit = POOLS[season];
+  if (hit && Date.now() - hit.at < 120_000) return hit.pool;
+  const [table, scoring] = await Promise.all([seasonTable(season), scoringFor(DATA, season)]);
+  const pool = {};
+  for (const [pid, row] of Object.entries(table.players)) {
+    const tot = lineFromTable(row, table.keys, scoring);
+    if (tot.gp) pool[pid] = { tot, avg: averages(tot) };
+  }
+  POOLS[season] = { at: Date.now(), pool };
+  return pool;
+}
+
 // ---------- Awards + rings on the player card (owner, Oct 25 2026) ----------
 
 // Every award a player got on the season banners, with the same functions and rules as the Awards page and
@@ -796,6 +812,8 @@ export async function leagueRanks(DATA, season) {
   const avgPos = {};
   for (const r of avg) if (r.pos) (avgPos[r.pos] ??= []).push({ ...r });
   for (const list of Object.values(avgPos)) { rankIn(list, 'fpg'); for (const r of list) ranks[r.pid].avgPos = r.rk; }
+  // Pool sizes per player (owner, Dec 4 2026: the Rosters gauges fill by where he sits among everyone ranked).
+  for (const r of rows) ranks[r.pid].n = { ovr: rows.length, pos: byPos[r.pos]?.length ?? 0, avgOvr: avg.length, avgPos: avgPos[r.pos]?.length ?? 0 };
   RANKS[season] = { at: Date.now(), ranks };
   return ranks;
 }
@@ -1149,7 +1167,7 @@ export async function loadBreakdown(DATA, { list = 'team', owner, season: statSe
       // Roster % / start % across all Sleeper leagues this week (null = not in Sleeper's list).
       owned: research?.[pid]?.owned ?? null, started: research?.[pid]?.started ?? null,
       rankOvr: ranks[pid]?.ovr ?? null, rankPos: ranks[pid]?.pos ?? null,
-      rankAvgOvr: ranks[pid]?.avgOvr ?? null, rankAvgPos: ranks[pid]?.avgPos ?? null,
+      rankAvgOvr: ranks[pid]?.avgOvr ?? null, rankAvgPos: ranks[pid]?.avgPos ?? null, rankN: ranks[pid]?.n ?? null,
       // His current team's nickname for him, then other teams' (older owners).
       nick: (at && nicks[pid]?.[at.owner]) || null,
       nickOthers: Object.entries(nicks[pid] ?? {}).filter(([o]) => o !== at?.owner).map(([o, n]) => ({ owner: o, n })),

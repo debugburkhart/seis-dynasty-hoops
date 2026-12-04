@@ -50,6 +50,8 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   colors aren't converted: advstats-ui.js swaps its navy series color to light blue in dark. Checked Nov 8 2026: text
   contrast audit on every public page + most commish tabs (only chips that are the same in light mode), 402 + desktop.
   If a new component looks wrong in dark: add its container selector to KEEP, or give it a solid background.
+  Color-free values (background: none, box-shadow: none, border: 0) are copied unchanged too (Dec 4 2026: the phone Desk tab's
+  resets lost to the dark copy of the desktop gold circle, so the icon showed boxed on phones in dark mode).
 - `index.html`: shell + import map. Every module in `assets/` must be listed in the
   import map with `?v=dev` (the Action replaces it with a version fingerprint).
 - `assets/rules.js`: the league Rulebook text (#/rules, under Now). Rules grouped by season
@@ -66,6 +68,55 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   scoring), the draft's 1.01, founding (+ "same N managers"), and hand-added MILESTONES.
 - `assets/app.js`: all pages (hash routes: home, rules, timeline, rivalry, records, power, hype, standings,
   transactions, awards, players), sidebar.
+- REDESIGN (owner, Dec 3 2026, frontend-design plugin; mockup = private Design artifact f35df719-..., files in mockups/
+  home-canvas, never upload mockups/): site-wide tokens: page ground --cream #eef2f7 (cool court grey, was cream), --line
+  #d9e0ea, fonts Big Shoulders (--head: h1 + h2 uppercase, scores) + Figtree body (--font; Inter dropped), Archivo kept
+  for small labels (--display). HOME REBUILT (.hx-* at the end of styles.css): navy arena scoreboard hero (#hm-hype,
+  .hx-hero: every game of the week as tabs .hx-tab under the panel, cycling/arrows logic in bindHomeSlides unchanged),
+  then 2 columns (.hx-grid, one column <= 1100px): left = "Your move this week" (Props + Trade Court as .hx-do lines,
+  hidden when both empty), Record watch (homeRecords, 6 newest, player photos via homePic), Taxi squad stars, Wire;
+  right = The race (homeRace: this season's table + Power, bye / playoff lines; Power top 3 before games), All-time
+  leaders, Traveling trophies, Wager. Player headshots wherever a player is the subject (owner likes them). WHATS_NEW
+  card is no longer drawn. Other pages only got the new fonts / ground (checked Standings, Records, Hype, Power,
+  Awards at 402 + desktop: no overflow). STANDINGS REDESIGNED (Dec 4 2026, owner "Standings next"; .sx-* at the end
+  of styles.css): standingsHero(tab, sub) = navy header with Legacy / Standings tabs (replaced standingsTabs); Legacy =
+  light rows with manager avatars (ownerAv), a composition bar of the 4 legacy parts out of 100 (gold titles, blue
+  median, teal H2H, purple playoffs; legend on top), trophy counts, big score + move; tap = part bars + takeaways.
+  Table view: same header, plain ranks, avatars, gold stage pill. Checked 320 / 402 / 1440, light + dark.
+  RECORD BOOK REDESIGNED (Dec 4 2026, owner "Record Book next"; .rx-* at the end of styles.css): landing = navy header
+  (count line, search form #rx-find -> first category with ?q=, newest record change as a banner .rx-latest), then
+  Categories list (left) + Recently broken (latestChanges) / Personal records as Home's .hx-rec photo rows (right).
+  Category pages: filterBar() = navy header (category picker as the title, search #rb-q, filters along the bottom
+  .rx-filters); record list no longer a card; holder photo per row + in boards via recRowPic (player headshot, else
+  manager avatar); bad records get a "Dubious" tag. Checked 320 / 402 / 1440, light + dark, search, manager filter.
+  MATCHUP HYPE REDESIGNED (Dec 4 2026, owner "Matchup Hype next"; .hyx page + .hy-hero, CSS at the end of styles.css):
+  the picked game = navy scoreboard (.hx-row rows with data-row, gold = leader, refreshed every minute; .hy-pts /
+  .hy-pts-label / #hy-lead / #hy-status ids kept), label chips, pickers along its bottom (pick() -> .rx-filters
+  .hy-filters, data-h kept for bindHype); then hx-grid: trophy stake, Why it's hyped, All-time series, Notable
+  moments (player photos .hy-mo-ph) left; full slate + notes right. The commish scouting report still uses the old
+  .hy-side / .hy-duel cards (scoped CSS). Checked 320 / 402 / 1440, light + dark, live week 7, 2025 final, 2024 wk 3.
+  The commish Early hype preview (renderHype with preview) was not opened (needs the passcode).
+  POWER RANKINGS REDESIGNED (Dec 4 2026, owner "Power Rankings next"; .prx page, classes .pwr-* at the end of
+  styles.css: .pr-* is TAKEN by Weekly Props, never reuse it): powerHero() = navy header with a POWER SCALE
+  (powerScale: every team's avatar placed by its Power score on a 10-step axis, dashed line at 50 = average, teams
+  within 9% stacked up a lane, No. 1 gold ring), the weights line, Season / Edition pickers (prPick, .rx-filters
+  .pwr-filters, bindPowerPicks). Rows prRow(): rank, move arrow (.pw-move kept), avatar, team + manager line, 4 part
+  bars (weekly Record / Strength / Form / Road ahead; preseason Lineup / Depth / Last year / Schedule; the projected
+  lineup fold kept), big Power number (gold for No. 1). Phones: parts in 2 columns under the name; <= 360px no avatar.
+  Checked 320 (dark, preseason) / 402 (2024-25 final + edition switch) / 1004 / 1440, no overflow.
+  RANK RACE (owner, Dec 4 2026: the power scale "looks cluttered" when scores are close; picked design "D" of 7 mockups):
+  weekly editions show powerRace() instead of powerScale(): an SVG line per team through every edition of that season
+  up to the one shown (preseason first when saved), y = rank 1-8, rank numbers on the left, avatar buttons at the current
+  rank on the right (.pwr-race / .pwr-ln / .pwr-end), No. 1's line gold. Tap an avatar or line (or hover it / its list row
+  on desktop) = that team's line white, others faded, its list row tinted (bindPowerRace; tap again clears). Past
+  editions' ranks via editionRanks() (powerRankings per week, cached in PR_RACE). Ticks: about 6 labels, "Wk" only on the
+  first. Fewer than 2 editions (and the preseason edition) keep powerScale, REBUILT the same day as design "A" (owner
+  "Yes, fix preseason"): avatars + scores evenly spaced in rank order (best right, .pwr-tops), an SVG leader line from each
+  down to its exact score on the axis (.pwr-leads, dot .pwr-axis i), dashed 50 line; no stacking lanes any more.
+  Checked preseason 2026 at 320 dark + desktop. Checked 2026 wk 6 + wk 1, 2024-25 (21 weeks)
+  at 320 / 402 dark + desktop, no overflow, no console errors.
+  Next (owner's
+  go-ahead): restyle other pages one at a time.
 - Home (#/home, the default page; renderHome in app.js): Main event = top of hypeSlate for
   the week the Hype page opens on (preseason: last season's final week + tip-off note). Since Oct 22 2026
   (owner) the card holds EVERY game of that week as slides in hype order (homeSlide per game, kicker says
@@ -1322,6 +1373,54 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   later); renderMyGM asks the COMMISH passcode first on BOTH pages (COMMISH_OPEN / cm-open), then MyGM's Google sign-in gate as
   before; the office's .cm-plus strip has MyGM + MyGM+ again. Checked in the preview: no sidebar section, #/mygm = passcode
   screen, office -> MyGM = sign-in gate.
+  OPEN TO EVERYONE (owner, Dec 4 2026, with the redesign: "remove the password, I want everyone to be able to access it ... ensure
+  that it still saves each coaches own notes ... independently"): NAV 'In Season' starts with MyGM (clipboard icon, Beta tag via
+  BETA_NAV in app.js); renderMyGM asks the commish passcode ONLY for MyGM+ (plus && !COMMISH_OPEN); #/mygm = straight to the Google
+  sign-in + approved-claim gate (per-account prefs, wipeLocal on an account switch, coachPick blocked for non-commish: unchanged).
+  The office's .cm-plus strip keeps both buttons. Checked: no passcode on #/mygm, MyGM+ still asks, 402 dark.
+  MYGM REDESIGNED (owner, Dec 4 2026, "Redesign MyGM next"; .mgx-* / .deskx-* at the end of styles.css): mygmHero(owner, plus,
+  title, nav) replaces the page-head = navy .hx-hero with manager avatar (gold ring), team name, "{manager}'s front office", a
+  scoreboard strip (Record incl. median, Place, Points for + per week, Week N vs opponent from DATA.schedule at last played R week
+  + 1), account box (MyGM) / office link (MyGM+); the .mg-nav sits along the hero's bottom from 700px (horizontal icon + label,
+  short labels 700-1279px), phones keep the fixed bottom bar. My Desk: team picker + sub-tabs = one underlined row (own-team label
+  hidden in MyGM: the hero names it); the My Desk card became a summary strip (.deskx-sum: big count, jump chips per section with
+  counts -> scrollIntoView #desk-s-{id}); sections are open (Home's hx-grid): left Decisions + Injury brief, right Trade Court +
+  Personal records + Acknowledged. Sign-in gate = hero "Your front office" + feature chips + sign-in card. Other tabs' insides
+  unchanged (next: restyle them one at a time). Checked 320 / 402 dark, 1100, 1440, MyGM+ desk + depth, MyGM gate.
+  DEPTH CHART REDESIGNED (owner, Dec 4 2026, "Depth Chart next"; .dcx-* at the end of styles.css): no card boxes. #dc-top = a
+  toolbar .dcx-bar (Fantasy / NBA teams as underlined tabs .dcx-tabs, still button[data-view] in .dc-view; source note; controls
+  row unchanged; one status line; the long help + fpNote in a fold "How the depth chart works" .dcx-how). Chart, Designations and
+  Cut List = dcSec(title, html, { cls, sub }) open sections with Home's .hx-head (classes dc-chartcard / dc-dcard / dc-cutcard
+  kept); Designations' rules text and the Cut List how-to moved into .dcx-how folds (short status line stays). Roster limit = a
+  white scoreboard line (big count); column heads = navy bars with a top edge in the position color (--pc per data-pos);
+  designation groups = white tiles with a 5px top edge in the category color (the old solid colored bar is gone). Rows, at-a-
+  glance chips, menus, drags unchanged. Checked 320 / 402 dark, 1440: ⋮ menu, NBA view, no overflow, no script errors.
+  DEPTH CHART REDESIGN 2 (owner, Dec 4 2026, "Build all three" of 3 proposals; REPLACES the toolbar / at-a-glance / position
+  column lists / separate Designations + Cut List sections of the note above; .dcy-* / .dcb-* / .dcl-* / .dck-* at the end of
+  styles.css): renderDepth draws #dc-top = navy header .dcy-head (avatar or NBA logo, the team / NBA picker as an invisible
+  select over the title (.dc-pick), stats roster N / 23 (red over) / Starting 9 / IR / taxi, tabs [data-dcmode] Depth chart /
+  Lineup / Roster moves (?mode=, gm-dc-tab; NBA view + other managers' teams = chart only), Fantasy / NBA switch (.dc-view)) +
+  tools (Auto-generate, Hide taxi, Advanced Stats link, status, "How" fold). A DEPTH CHART: .dcb-board = one lane per position
+  (.dcb-lane), cards .dcb-card (rank / Starting 9 tag, photo, FP/G, locked, injury) in order, drag within a lane (dcCan rule),
+  tap a card = drawer under its lane (.dcb-drawer: the old row with moves + designation buttons, × data-dcclose; DC.open).
+  B LINEUP: SVG court with the 9 Sleeper slots (COURT order, lineupFit = bestFit of the Starting 9), tap a spot = swap panel
+  (.dcl-panel: who can fill it, "Swap in" data-s9in/s9out, "Take out of the Starting 9"); swapS9 gives the player coming out the
+  newcomer's old category (Rotation if none), saves custom; bench grouped by category (.dcl-bgroup). C ROSTER MOVES: kanban, one
+  column per category + Not designated + ✂ Cut (.dck-col[data-kg]), roster meter (.dck-meter squares, 23 limit, cuts out),
+  position chips [data-kpos], cards drag between columns (kanbanDone: category / order / cut saved, custom: true; Taxi + IR stay
+  synced), cut sort buttons, Customize categories. Checked 320 / 402 dark + desktop: all 3 tabs, swap, kanban drag, drawer moves,
+  NBA view, no overflow, no script errors.
+  ASSISTANT COACH REDESIGNED (owner, Dec 4 2026, "Assistant Coach next"; CSS only, scoped .mygm-coach, end of styles.css): every
+  matchup panel (.mb-panel = flex column, order: .mb-head 1, .mb-odds 2, rest 3) opens on a navy scoreboard: team names, locked
+  scores in Big Shoulders 60px (42 phones, 34 <= 360px), starters-left in gold, the gap in the middle (green / red on navy), then
+  the odds strip (#07142b) joined under it; past weeks (no odds) get a fully rounded scoreboard. Week nav title, counts, card
+  titles and panel label in the display face. Rows, cards' contents and logic unchanged. Checked live week 7 + past week 6, panel
+  swipe, 320 / 402 dark, 1440, no overflow, no script errors.
+  ROSTERS RESTYLED (owner, Dec 4 2026, "Rosters next"; CSS only, scoped .mygm-rosters): the 2K card + table are the owner's design
+  and stay as they are. List chips (.bk-lists) = underlined tabs in the display face (one row, scrolls sideways on phones; Trade
+  Block count = navy/gold badge), season chips (.bk-seasons) = quiet pills (open = navy + gold), card titles in the display face
+  (the team card's title white uppercase). !important on the .st-tabs overrides: dark mode's html.dark copy outranks them.
+  Checked 402 dark + 1440.
 - NAV ORDER + TROPHY ROOM IN MY DESK (owner, Nov 14 2026): MYGM_TABS = Stats (advanced), Rosters, Desk (center), Depth, Coach; the
   Trophy Room tab is gone from the nav and lives in My Desk as a third sub-tab (My Desk / Injury Report / Trophy Room,
   ?tab=desk&view=trophies; renderDesk calls renderTrophyRoom(div, params, { inDesk: true }) = no second team picker; its "here"
@@ -1563,7 +1662,8 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   no gold Dynasty hexagon (see HEXAGON STACK), no slot / tier line (.bk-title +
   tierTag) in the bio, no "Dynasty N at full health" note, no Dynasty score row in Compare, no "Top 100 prospect" auto tag
   (autoTagsOf), so it never shows in the Tags filter / column either. Dynasty riser / faller auto tags hidden too (owner: "Yes,
-  hide them"). USAGE hidden too ("hide all usage mentions too"): bkCols drops BK_USG (Averages + Shooting), no "Role ...
+  hide them"). [UNDONE Dec 4 2026: owner "reinclude the usage stat everywhere on the normal MyGM" = USG% column, role pill and
+  Compare Usage row show in MyGM again; Dyn stays hidden] USAGE hidden too ("hide all usage mentions too"): bkCols drops BK_USG (Averages + Shooting), no "Role ...
   (N% usage)" line (.bk-role), no Usage row in Compare. That Compare row had lost its numbers on the live site (text was
   `% · `); fixed for MyGM+ (= "26.7% · Co-Star / Lead Scorer"). The table's fine print (.bk-foot) now explains Wks Lk, LGS and
   Lk% (both pages; owner asked); "Dyn = dynasty score today" only in MyGM+.
@@ -2291,6 +2391,14 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   the manager added (DESIG_DEFAULT ids are the standard ones). Checked Parma: Rotation 9 (Harden, Fox, VanVleet, McCollum,
   Eason, Robinson, Ingram, Hachimura, Collins), Development 13 taxi + Risacher, Hold Pritchard / da Silva / Coulibaly /
   Portis, Stream 0, IR 3; opponent 9 S9 + 9 ROT on the coach; warning text right.
+  TAXI CATEGORY (owner, Dec 4 2026: "make Taxi its own designation and auto populate with players on taxi"): DESIG_DEFAULT has
+  { id 'taxi', name Taxi, short TX, color 6 teal } right above IR; DESIG_FIXED (can't be deleted, like Starting 9 + IR); dcCats
+  inserts it above IR in older saved category lists; DESIG_LIMIT 8 -> 9 so those lists keep their own categories. autoDesigs:
+  Sleeper taxi -> 'taxi' (Development is now young prospects NOT on taxi). Custom sets: dcIrSync(D, ir, onTeam, taxiPids) forces
+  taxi players into Taxi (remembered in D.autoTx) and leaves a called-up one uncategorized, same as the IR rule (Depth Chart once
+  per visit, teamDesigs from r.taxi). ⋮ menu: a taxi player's designation buttons are all disabled (stays Taxi), and nobody else
+  can be put in Taxi. Hide taxi also hides the Taxi group. Checked: Parma auto Taxi 13 = Sleeper's taxi, a saved 'dev' taxi player
+  -> Taxi, a fake autoTx starter -> uncategorized. Rosters "group by designation" shows a Taxi group automatically.
   ASSISTANT COACH EDGE STRIPS (owner, Oct 30 2026; first an outline, then the owner asked for "a thick colored area"
   on the outside): every player on the Lock-in coach board (starters, bench, IR; both sides) gets a strip on his OUTER
   edge (left for you, right for the opponent: dgBar() is the first child and .mb-r is row-reverse) in HIS team's
@@ -2666,6 +2774,67 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   Team list the number stays that team's but the color compares the whole league. Tooltips say
   the medal + cutoffs; "Badge colors" card (#bk-medals-card, was "Hexagon colors") at the bottom of the page explains them. CSS selectors start
   with .bk-total and .bk-mchip is in theme.js KEEP (a `.bk .bk-total...` rule was turned dark by dark mode: silver went black).
+  RANK GAUGES REPLACED THE HEXAGONS (owner, Dec 4 2026: tilted tier labels on the hexagons first, then "less clunky" -> 11
+  mockups, picked "H3"; the PYRAMID / HEXAGON PAIRS / stitches / CARD LAYOUT pyramid notes above are history): the card's
+  .bk-hexes.bk-gauges = 3 columns = the pairs (.bk-gpair: FP/G over Avg rank, Total FP over Total rank, Locked over Avg lock);
+  gaugeBadge() in app.js = half-circle SVG arc (.bk-garc) filled in the medal color (--gm), 3 dark ticks at GAUGE_T [.4, .7, .9]
+  = where bronze / silver / gold start, number (.bk-gval), "LABEL · Top N" (medalTier(m, cuts) = text from the MEDAL_* cutoffs),
+  detail chip (L5 / OVR / GP / "N wks locked" / "per wk locked"). Fill: gaugeRank(r, cuts, n) / gaugePct(q) stretch the scale
+  per tier so each tier boundary lands on its tick (worst -> bronze cutoff 0-40%, -> silver 40-70%, -> gold 70-90%, gold -> No. 1
+  90-100%); n = pool sizes from leagueRanks (ranks[pid].n -> p.rankN), q = BK.medal.lkQ / avQ (pctPlaces). Same data-badge /
+  data-pair, so badge taps + back pill work; drawHexPairs now only toggles .bk-gon (pulsing white outline) on the sorted badge.
+  .bk-gauge in theme.js KEEP. Tooltips add "N of M ranked" / "better than X% of locked players". Badge colors card explains
+  the arcs. Checked 402 light (Wembanyama all gold), 320 dark (Haliburton bronze + no medal), desktop, badge tap -> League list.
+  ROSTERS FIVE IDEAS (owner, Dec 4 2026, "build all 5"; CSS block "ROSTERS, FIVE IDEAS" at the end of styles.css):
+  (1) CARD TABS: .bk-info starts with .bk-itabs (Overview / Contract & draft / News N / Notes & tags; "& ..." hidden <= 560px),
+  panes .bk-ipane[data-pane] over (stat line, LGS, injury line, awards) / deal (draftLines + contract) / news (newsBlock) / notes
+  (note + tagRow); BK.infoTab remembers the tab; dots .bk-itab-dot (red = injured, gold = note or tags). (2) ONE FILTER BAR
+  #bk-fbar: details.bk-fdd dropdowns View / Show / Position / Tags (old bars live inside as .bk-fpanel; #bk-posbar / #bk-tagbar
+  ARE the panels), Heat colors checkbox (gm-bk-heat, default on), search; #bk-fpills = active-filter pills + "Showing N of M" +
+  Clear all; drawFilters(rows) from drawTable; one dropdown open at a time, outside tap closes (BK_FDD_OUT). (3) HEAT CELLS: td
+  .bk-h-gold/silver/bronze by league rank of that stat (breakdown.js statPool(DATA, season) = every player's season line, cached;
+  buildHeat in app.js: qualified pool = 40% of the most games + attempt minimums, MEDAL_LG cutoffs, TO lower = better); Locked /
+  Avg Lk use BK.medal; none in Career. (4) STICKY MINI BAR #bk-mhost > #bk-mini right after the hero: shows once the hero scrolls
+  away (IntersectionObserver BK_MINI_OBS), photo / name / FP/G, ‹ › step through rowsNow() (pick(pid, { stay })), tap = back to
+  the card; needs section.card.bk overflow: clip (hidden broke sticky). Host is the FIRST child of .bk-page (owner, same day:
+  "stay showing as I scroll to the bottom"), so it stays over Season by season, Game log, Transactions and Badge colors. (5) GAME LOG CHART .bk-gchart above the table: one bar per
+  game (navy = lock, gold = LGS, grey = other, × = DNP), dashed FP/G line, week labels, tap = .bk-gc-tip text. Checked 320 dark
+  (tabs fit after a <= 360px rule), 402 light, desktop: dropdowns, pills, heat, mini bar + stepping, chart tap, no overflow.
+  OPTION A CARD TOP (owner, Dec 4 2026, picked from 4 mockups): hero() in app.js: team line .bk-team holds viewArrows (now short
+  chips .bk-gotos 'ORL roster' / 'League' / 'Adv stats', full wording in the tooltip; own row under the team name <= 700px) + Watchlist /
+  Compare; .bk-jnum = jersey number faint behind the nameplate (.bk-top isolation: isolate); .bk-facts = 4 tiles Height / Pounds / Age
+  (+ birthday) / NBA season (2 columns <= 360px); .bk-pills = Sleeper rostered / started, fantasy team (not on Team), role + usage,
+  Dynasty (MyGM+ only). Old .bk-meas / .bk-share lines are gone (college is in the Contract & draft tab). Checked 320 dark, 402,
+  1004, 1440 light, no overflow.
+  REST OF ROSTERS (owner, Dec 4 2026, "build all 5"; CSS block "REST OF ROSTERS" at the end of styles.css): (1) .bkx-head = navy page
+  header replacing the list tabs + .cm-pickers: league logo / NBA logo, kicker "Rosters · season", the team or NBA team picker AS the
+  title (.bkx-pick: invisible select over the name, classes .gm-team / .bk-nba kept), numbers on the right (Team: record, roster N / 23
+  (red over), taxi, injured; other lists: players, on rosters here, injured), season chips + list tabs along the bottom; the card below
+  is titled Roster / Players. (2) Team list rows grouped by Depth Chart designation (rowsNow reorders, bkGrouped(): Team list +
+  gm-bk-grp default on + not sorted by designation; checkbox "Group by designation" in the filter bar), section bars .bk-grp (name, N
+  players, combined FP/G), thin FP/G bar under each name (.bk-fbar-g, --w = % of the team's best, medal color). (3) Season by season:
+  column chart (.bk-ych, FP/G per season, split by the fantasy teams that had him via stints; key uses today's team names) with the
+  table in a fold .bk-yrfold (closed by default, BK.yrOpen). (4) Transactions = timeline (CSS only, #bk-tx: line + colored dots by kind).
+  (5) Badge colors card removed; .bk-gkey under the gauges (chips + "How badges work" fold with the same text, BK.keyOpen; own row via
+  .bk-arch flex-wrap). Pills' old class margins reset (.bk-pills .bk-pill margin 0: the fantasy team pill sat out of line). Checked
+  320 dark, 402, 1440: League / Team / NBA lists, picker change, fold, key, no overflow, no script errors.
+  NO MORE "2K" ON SCREEN (owner, Dec 4 2026: "replace any mention of 2K with rosters"): every visible "2K" (Advanced Stats tray link +
+  notes, Lock Report Card sub, coach help, fpNote small print, Trade tree back label, contract card link) now says Rosters / Rosters card.
+  Code names (card2k, contracts-2k.js, comments) unchanged.
+  ADVANCED STATS OVERHAUL (owner, Dec 4 2026, "build a b and c"; advstats-ui.js, .asx-* at the end of styles.css): header() = navy
+  page header (title per tab, numbers, season chips, tabs Leaders / Players / Scouting report / NBA teams / League teams; the tab is
+  kept in the URL via syncUrl, ?view=report). A: leadersWall() = one dropdown filter bar (.asx-fdd: Players incl. league-team select,
+  Position) + a tile per LB board (tile(): No. 1 big with photo, 2-5 small, hot board rows show the gain; "Top 25" = O.lopen opens
+  that board full width with lbRows); old leadersCard / pickerCard are unused leftovers; team leaders cards unchanged. B: workspace()
+  = colored player cards (FP/G, usage, TS%, min for the window; Rosters card + Scouting report links) + "+ Add player" search card,
+  then ONE chart from the switcher (CHARTS, O.chart: Trend / Profile / Scatter / Consistency / Mix / Role / Splits), window chips
+  beside it, "How Advanced Stats works" fold. C: report() = one player (O.rp, else the first with games; chips switch), whole season:
+  hero (.asx-rhero) with FP/G, usage, TS%, minutes + "Nth in NBA" (rankIn over poolAll), last-5 FP/G vs season, FP/G percentile
+  among his position group (capped 99th); sections = takeaway line (.asx-take, written from his numbers: form, best / weakest
+  percentiles, role change last 3 weeks vs before, consistency cv, the biggest split with 3+ games a side, points mix) over the
+  existing chart (drawn with P temporarily = that player). NBA teams tab: window chips above its cards. PLAYER LIMIT 5 (owner, same
+  day): advstats MAX + COLORS (5th green #3a9d6a) and app.js BK_CMP_MAX (Rosters Compare) = 5. Checked 320 / 402 dark + desktop,
+  every chart tab with 5 players, no overflow, no script errors.
   LOCKED BADGE (owner, Nov 11 2026): the blue hexagon's small line says "N wks" / "1 wk" (weeks locked), was "N st".
   HEADSHOT LOGO (owner, Nov 11 2026, like Sleeper's player card; Rosters card only): .bk-photo has his NBA team logo
   (teamLogo, img.bk-plogo) behind the headshot (img.bk-pimg on top), MATCHED TO SLEEPER'S CARD (owner's screenshot): opacity .85,

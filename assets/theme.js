@@ -203,7 +203,15 @@ function darkRule(rule, vars, asIs = false) {
     const role = roleOf(p, sel);
     if (!role) continue;
     const raw = st.getPropertyValue(p);
-    if (!raw || (!COLOR_RE.test(raw) && !raw.includes('var('))) { COLOR_RE.lastIndex = 0; continue; }
+    if (!raw) continue;
+    if (!COLOR_RE.test(raw) && !raw.includes('var(')) {
+      COLOR_RE.lastIndex = 0;
+      // A color-free value (background: none, box-shadow: none, border: 0) is written unchanged too: it often RESETS an
+      // earlier rule (the phone Desk tab drops the desktop gold circle), and without a copy that earlier rule's dark copy
+      // (html.dark in front = more specific) would win. Found Dec 4 2026: Desk tab icon boxed on phones in dark mode.
+      decl.push(`${p}: ${raw}${st.getPropertyPriority(p) ? ' !important' : ''}`);
+      continue;
+    }
     COLOR_RE.lastIndex = 0;
     // a kept background is kept whole (a light-to-gold gradient stays one piece)
     const { value, resolved } = asIs || (role === 'bg' && bgKept === true) ?{ value: resolveVars(raw, vars), resolved: resolveVars(raw, vars) }
@@ -239,7 +247,7 @@ function collectBright(rules, vars) {
 // Containers that are ALREADY dark in light mode (sidebar, the 2K card, fight cards...): rules scoped inside them were
 // designed for a dark background and are left exactly as they are. KEEP = badges drawn on such a card whose
 // selectors don't name it.
-const KEEP = ['.bk-total', '.bk-dyn', '.bk-lock', '.pc', '.bk-mchip', '.bk-stitch', '.bk-mdot', '.bk-hexhl']; // .pc = Sleeper position-color boxes (Nov 11 2026): same in both themes
+const KEEP = ['.bk-total', '.bk-dyn', '.bk-lock', '.pc', '.bk-mchip', '.bk-stitch', '.bk-mdot', '.bk-hexhl', '.bk-gauge']; // .pc = Sleeper position-color boxes (Nov 11 2026): same in both themes
 let DARK = [];
 function collectDark(rules, vars) {
   for (const r of rules) {

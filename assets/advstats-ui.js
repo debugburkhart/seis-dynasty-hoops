@@ -2,7 +2,7 @@
 // its helpers in (h = { DATA, esc, gmLoad, gmSave, COMMISH, teamName }). Hand-written SVG charts, sized to the card
 // (redrawn on resize), tap any mark = its numbers in the card's tip line (phones have no hover).
 // Owner's choices: game-by-game trends, percentile profile, scatter plots, consistency + FP mix, role shift, rest /
-// home / starter / opponent splits, team usage tree; players = the 2K Compare tray (gm-bk-cmp, up to 4); teams = NBA
+// home / starter / opponent splits, team usage tree; players = the 2K Compare tray (gm-bk-cmp, up to 5); teams = NBA
 // teams and fantasy teams; pool switch position / whole NBA / rostered; windows season + last 5 / 10 / 20 games.
 
 import { get } from './commish.js';
@@ -14,8 +14,8 @@ import {
   GROUP, MIX, consistency, defenseDiffs, enrichGames, fpMix, loadAdv, mean, pctRank, poss, ptObj, roleWeeks, splits, tgObj, treemap, windowLine,
 } from './advstats.js';
 
-const MAX = 4;
-const COLORS = ['#173266', '#d9a53f', '#2f8fd8', '#c8553d'];
+const MAX = 5; // owner, Dec 4 2026: 4 -> 5 (= Rosters BK_CMP_MAX)
+const COLORS = ['#173266', '#d9a53f', '#2f8fd8', '#c8553d', '#3a9d6a'];
 const MIX_COLORS = { pts: '#173266', reb: '#2f8fd8', ast: '#d9a53f', stl: '#3a9d6a', blk: '#7a5cc4', tpm: '#8ec5ff', shoot: '#9aa3b5', bonus: '#f4c24f', to: '#c8553d', tf: '#e08a7a' };
 const WINS = [['season', 'Season'], [5, 'Last 5'], [10, 'Last 10'], [20, 'Last 20']];
 const POOLS = [['pos', 'His position'], ['nba', 'Whole NBA'], ['rost', 'Rostered here']];
@@ -65,7 +65,7 @@ export async function renderAdvanced(body, params, h) {
   const O = { view: 'players', win: 'season', pool: 'pos', trend: 'fp', scatter: 0, tree: 'fp', teams: ['ATL'], role: null, kind: 'nba', ftree: 'pts', lpool: 'nba', lpos: 'all', ...gmLoad('gm-adv-opts', {}) };
   // LEADERS (owner, Nov 15 2026: "Advanced stats just looks so empty ... maybe some leaderboards?"): the page opens on Leaders
   // unless the link asks for a view or brings players (?p= / ?ps= from the 2K card or Compare); a tab picked here works as before.
-  const VIEWS = ['leaders', 'players', 'teams'];
+  const VIEWS = ['leaders', 'players', 'report', 'teams'];
   if (!['nba', 'league', 'fa'].includes(O.lpool)) O.lpool = O.lpool === 'rost' ? 'league' : 'nba'; // "Rostered here" became League teams
   O.view = VIEWS.includes(params.get('view')) ? params.get('view') : params.get('p') || params.get('ps') ? 'players' : 'leaders';
   if (params.get('kind')) O.kind = params.get('kind') === 'fantasy' ? 'fantasy' : 'nba';
@@ -133,12 +133,12 @@ export async function renderAdvanced(body, params, h) {
 
   // ---------- Player cards ----------
   const pickerCard = () => {
-    const chips = P.map(p => `<span class="as-pchip" style="--c:${p.color}"><img src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy"><b>${esc(p.name)}</b><small>${esc([all?.[p.pid]?.team, all?.[p.pid]?.position].filter(Boolean).join(' · '))}</small><a href="${mygmBase()}?tab=rosters&list=league&p=${p.pid}${ownerOf[p.pid] ? '' : '&fa=1'}&back=${encodeURIComponent(link())}&backl=${encodeURIComponent('Advanced Stats')}" title="2K card">2K</a><button type="button" data-rm="${p.pid}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join('');
+    const chips = P.map(p => `<span class="as-pchip" style="--c:${p.color}"><img src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy"><b>${esc(p.name)}</b><small>${esc([all?.[p.pid]?.team, all?.[p.pid]?.position].filter(Boolean).join(' · '))}</small><a href="${mygmBase()}?tab=rosters&list=league&p=${p.pid}${ownerOf[p.pid] ? '' : '&fa=1'}&back=${encodeURIComponent(link())}&backl=${encodeURIComponent('Advanced Stats')}" title="Rosters card">Rosters</a><button type="button" data-rm="${p.pid}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join('');
     return betaCard('Players', `
-      <div class="as-pchips">${chips || '<p class="empty">No players picked yet. Search below, or use + Compare on the 2K breakdown.</p>'}</div>
+      <div class="as-pchips">${chips || '<p class="empty">No players picked yet. Search below, or use + Compare on Rosters.</p>'}</div>
       ${P.length < MAX ? '<div class="as-search"><input type="search" placeholder="Add a player (name)" aria-label="Add a player" autocomplete="off"><div class="as-results"></div></div>' : ''}
       ${note ? `<p class="as-note">${esc(note)}</p>` : ''}
-      <p class="cm-rule">Same list as the 2K breakdown's Compare (up to ${MAX}; changes show on both pages). ${season === 'career' ? 'Career = every league season (2023-24 on), each season under its own league scoring.' : ''}</p>`, { sub: `${P.length}/${MAX}` });
+      <p class="cm-rule">Same list as Rosters' Compare (up to ${MAX}; changes show on both pages). ${season === 'career' ? 'Career = every league season (2023-24 on), each season under its own league scoring.' : ''}</p>`, { sub: `${P.length}/${MAX}` });
   };
 
   // Game by game: dots per game + rolling average line per player.
@@ -174,7 +174,7 @@ export async function renderAdvanced(body, params, h) {
     return betaCard('Game by game', `${seg('trend', TRENDS.map(t => [t[0], t[1]]), O.trend)}
       <svg class="as-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(tl)} by game">${grid}${xl}${marks}</svg>
       ${legend()}<p class="as-avgs">${avgs}</p>${tipLine}
-      <p class="cm-rule">Dots = each game; line = ${rollN}-game rolling average. ${byDate ? 'Across = date.' : 'Across = game number (newest on the right).'} Usage uses his team's totals in that game (same formula as the 2K page).</p>`, { sub: tl });
+      <p class="cm-rule">Dots = each game; line = ${rollN}-game rolling average. ${byDate ? 'Across = date.' : 'Across = game number (newest on the right).'} Usage uses his team's totals in that game (same formula as Rosters).</p>`, { sub: tl });
   };
 
   // Percentile profile: radar of 8 stats + every stat as a percentile bar.
@@ -298,7 +298,7 @@ export async function renderAdvanced(body, params, h) {
     const pick = withG.length > 1 ? `<div class="dvp-seg as-seg">${withG.map(x => `<button type="button" class="ct-chip${x.pid === p.pid ? ' on' : ''}" data-o="role" data-v="${x.pid}">${esc(x.short)}</button>`).join('')}</div>` : '';
     return betaCard('Role shift', `${pick}
       ${metric('min', 'Minutes', f1)}${metric('usg', 'Usage', v => `${f1(v)}%`)}${metric('fgaShare', 'Share of team shots', pc)}${metric('fpShare', 'Share of team FP', pc)}${metric('gs', 'Started', pc)}${metric('fp', 'FP per game', f1)}
-      ${tipLine}<p class="cm-rule">One bar per fantasy week (${season === 'career' ? 'every league season' : 'this season'}, all his games, not the window). ▲ / ▼ = minutes up / down 25%+ and 5+ a game vs his 3 weeks before (a trade, a teammate's injury, a new role). Shares = his part of his NBA team's totals in the games he played. Started = ESPN's games started${season === 'career' || season !== cur.season ? ' (past seasons: from the 2K page\'s GS file)' : ''}.</p>`, { sub: esc(p.name) });
+      ${tipLine}<p class="cm-rule">One bar per fantasy week (${season === 'career' ? 'every league season' : 'this season'}, all his games, not the window). ▲ / ▼ = minutes up / down 25%+ and 5+ a game vs his 3 weeks before (a trade, a teammate's injury, a new role). Shares = his part of his NBA team's totals in the games he played. Started = ESPN's games started${season === 'career' || season !== cur.season ? ' (past seasons: from Rosters\' GS file)' : ''}.</p>`, { sub: esc(p.name) });
   };
 
   // Splits: rest, home/away, starter/bench, opponent defense.
@@ -575,6 +575,56 @@ export async function renderAdvanced(body, params, h) {
       ? teamLeadersCard(`Team leaders: ${esc(nbaTeamName(team))}`, 'top 5 on each board + league rank · players on the roster now', pid => all?.[pid]?.team === team, `<div class="as-row">${sel}</div>`)
       : teamLeadersCard(`Team leaders: ${esc(teamName(team, cur.season))}`, 'top 5 on each board + league rank · current roster', pid => ownerOf[pid] === team, `<div class="as-row">${sel}</div>`);
   };
+  // LEADERS WALL (owner, Dec 4 2026, "A"): every board is a tile = No. 1 big (photo + value), 2-5 small; "Top 25" opens that
+  // board full width (O.lopen, one at a time). Filters live in one dropdown bar (.asx-fbar).
+  const ranksOf = (rows, byValue = true) => { let rk = 0; return rows.map((r, i) => (rk = !byValue || !i || r.v !== rows[i - 1].v ? i + 1 : rk)); };
+  const metaOf = pid => { const o = ownerOf[pid]; return `${esc([all?.[pid]?.team, all?.[pid]?.position].filter(Boolean).join(' · '))} · ${o ? esc(teamName(o, cur.season)) : '<b class="as-lfa">Free agent</b>'}`; };
+  const tile = (k, title, req, rows, fmt, opt = {}) => {
+    if (!rows.length) return '';
+    const head = `<header class="asx-th"><h3>${esc(title)}</h3>${req ? `<small>${esc(req)}</small>` : ''}</header>`;
+    if (O.lopen === k) return `<section class="asx-tile open">${head}<div class="as-lb">${lbRows(rows, 25, fmt, opt)}</div><button type="button" class="asx-more" data-lopen="">Show the top 5 again</button></section>`;
+    const rk = ranksOf(rows, opt.byValue !== false);
+    const r1 = rows[0];
+    const lg = opt.lgRank ? opt.lgRank(r1) : null;
+    const lead = `<button type="button" class="asx-lead${ownerOf[r1.pid] === ME ? ' mine' : ''}" data-chart="${r1.pid}" title="Chart him in Players">
+      <span class="asx-lph"><img src="${playerPhoto(DATA, r1.pid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><i>${rk[0]}</i></span>
+      <span class="asx-lwho"><b>${esc(nameOf(r1.pid))}</b><small>${metaOf(r1.pid)}</small>${opt.extra ? opt.extra(r1) : ''}${lg ? `<small class="as-lgrk${lg <= 10 ? ' top' : ''}">${ord(lg)} in NBA</small>` : ''}</span>
+      <span class="asx-lval">${esc(fmt(r1.v))}</span></button>`;
+    const rest = rows.slice(1, 5).map((r, i) => `<li class="${ownerOf[r.pid] === ME ? 'mine' : ''}"><span class="asx-rk">${rk[i + 1]}</span><button type="button" data-chart="${r.pid}">${esc(shortName(r.pid))}</button><small>${opt.restNote ? opt.restNote(r) : esc(all?.[r.pid]?.team ?? '')}</small><b>${esc(fmt(r.v))}</b></li>`).join('');
+    return `<section class="asx-tile">${head}${lead}${rest ? `<ol class="asx-rest">${rest}</ol>` : ''}${rows.length > 5 ? `<button type="button" class="asx-more" data-lopen="${k}">Top ${Math.min(25, rows.length)}</button>` : ''}</section>`;
+  };
+  const fdd = (label, val, inner) => `<details class="asx-fdd"><summary><span>${esc(label)}</span><b>${esc(val)}</b><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary><div class="asx-fpanel">${inner}</div></details>`;
+  const leadersWall = () => {
+    const pool = leadersPool();
+    const filtered = O.lpool !== 'nba' || O.lpos !== 'all';
+    const tiles = LB.map(([k, title, f, fmt, req]) => {
+      if (k === 'hot') {
+        if (season !== cur.season) return '';
+        if (HOT === null || HOT === false) return `<section class="asx-tile as-lhotb"><header class="asx-th"><h3>${esc(title)}</h3></header><p class="cm-rule">${HOT === null ? 'Reading the last few weeks of box scores…' : 'Couldn’t read the recent box scores.'}</p></section>`;
+        const rows = pool.map(hotRow).filter(Boolean).sort((a, b) => b.gain - a.gain);
+        const seen = new Set();
+        const lg = filtered ? [...poolAll, ...pool].filter(x => !seen.has(x.pid) && seen.add(x.pid)).map(hotRow).filter(Boolean).map(r => r.gain) : null;
+        return `<div class="as-lhotb asx-hotw">${tile(k, title, req, rows, f1, {
+          byValue: false,
+          extra: r => `<small class="as-lhotl">${r.gain >= 0 ? `<b class="as-lhot">+${f1(r.gain)}</b> over` : `<b class="as-lcold">${f1(-r.gain)}</b> under`} his ${f1(r.avg)} season FP/G</small>`,
+          restNote: r => `<span class="${r.gain >= 0 ? 'as-lhot' : 'as-lcold'}" title="vs his ${f1(r.avg)} season FP/G">${r.gain >= 0 ? '+' : '−'}${f1(Math.abs(r.gain))}</span>`,
+          lgRank: lg ? r => 1 + lg.filter(g => g > r.gain).length : null,
+        })}</div>`;
+      }
+      const rows = pool.map(x => ({ pid: x.pid, v: f(x.l) })).filter(r => r.v != null && Number.isFinite(r.v)).sort((a, b) => b.v - a.v);
+      return tile(k, title, req, rows, fmt, filtered ? { lgRank: lgRankOf(f, pool) } : {});
+    }).filter(Boolean);
+    const poolL = { nba: 'Whole NBA', league: 'League teams', fa: 'Free agents' }[O.lpool];
+    const posL = { all: 'All', G: 'Guards', F: 'Forwards', C: 'Centers' }[O.lpos];
+    const teamSel = O.lpool === 'league' ? `<label class="as-lteam"><span>League team</span><select data-lteam aria-label="League team"><option value="all"${!O.lteam || O.lteam === 'all' ? ' selected' : ''}>All league teams</option>${leagueOwners.map(o => `<option value="${esc(o)}"${O.lteam === o ? ' selected' : ''}>${esc(teamName(o, cur.season))}</option>`).join('')}</select></label>` : '';
+    const scope = O.lpool === 'league' ? (O.lteam && O.lteam !== 'all' ? ` on ${esc(teamName(O.lteam, cur.season))}` : ' on league rosters') : O.lpool === 'fa' ? ' on no league roster' : '';
+    const bar = `<div class="asx-fbar">
+      ${fdd('Players', O.lpool === 'league' && O.lteam && O.lteam !== 'all' ? teamName(O.lteam, cur.season) : poolL, `${seg('lpool', [['nba', 'Whole NBA'], ['league', 'League teams'], ['fa', 'Free agents']], O.lpool)}${teamSel}`)}
+      ${fdd('Position', posL, seg('lpos', [['all', 'All'], ['G', 'Guards'], ['F', 'Forwards'], ['C', 'Centers']], O.lpos))}
+      <p class="asx-fnote"><b>${pool.length}</b> qualified${scope} · <span class="as-lkey">gold</span> = ${esc(teamName(ME, cur.season))}</p></div>`;
+    return `${bar}${tiles.length ? `<div class="asx-wall">${tiles.join('')}</div>` : '<p class="empty">Nobody qualifies with these filters yet.</p>'}
+      <p class="cm-rule asx-fine">${sLabel(poolSeason)} season averages${season === 'career' ? ' (Career shows this season’s leaders)' : ''}, league scoring · qualified = ${POOL_MIN}+ min a game and 40% of the most games played. Tap a name to chart him in Players; “Top 25” opens the whole board.</p>`;
+  };
   const leadersCard = () => {
     const pool = leadersPool();
     const n = O.ltop === 25 ? 25 : 10;
@@ -596,24 +646,151 @@ export async function renderAdvanced(body, params, h) {
       ${boards.length ? `<div class="as-lgrid">${boards.join('')}</div>` : '<p class="empty">Nobody qualifies with these filters yet.</p>'}`, { sub: 'season leaderboards', cls: 'as-leaders' });
   };
 
+  // ---------- Player workspace (owner, Dec 4 2026, "B") ----------
+  // Picked players as colored cards (FP/G, usage, TS%, minutes for the window) + an add card; then ONE chart at a time from a
+  // switcher (O.chart), window chips above it.
+  const CHARTS = [['trend', 'Trend', trendCard], ['profile', 'Profile', profileCard], ['scatter', 'Scatter', scatterCard], ['cons', 'Consistency', consistencyCard], ['mix', 'Mix', mixCard], ['role', 'Role', roleCard], ['splits', 'Splits', splitCard]];
+  const rankIn = (key, v) => { if (v == null || !Number.isFinite(v)) return null; const f = STATS.find(s => s[0] === key)[2]; return 1 + poolAll.filter(x => { const w = f(x.l); return w != null && Number.isFinite(w) && w > v; }).length; };
+  const addCard = (cls = '') => (P.length < MAX ? `<div class="asx-pcard asx-add ${cls}"><b>+ Add player</b><div class="as-search"><input type="search" placeholder="Search a name" aria-label="Add a player" autocomplete="off"><div class="as-results"></div></div></div>` : '');
+  const playerCards = () => {
+    const winL = O.win === 'season' ? (season === 'career' ? 'career' : 'season') : `last ${O.win}`;
+    const cards = P.map(p => {
+      const l = p.line, g = l.gp;
+      const num = (v, lab) => `<span><b>${v}</b><small>${lab}</small></span>`;
+      return `<div class="asx-pcard" style="--c:${p.color}">
+        <div class="asx-pc-top"><img src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+          <div class="asx-pc-who"><b>${esc(p.name)}</b><small>${metaOf(p.pid)}</small></div>
+          <button type="button" class="asx-pc-x" data-rm="${p.pid}" aria-label="Remove ${esc(p.name)}">×</button></div>
+        <div class="asx-pc-nums">${num(g ? f1(l.fp / g) : '–', 'FP/G')}${num(l.usg != null && g ? `${f1(l.usg)}%` : '–', 'Usage')}${num(g && l.ts != null ? pc(l.ts) : '–', 'TS%')}${num(g ? f1(l.min / g) : '–', 'Min')}</div>
+        <div class="asx-pc-foot"><small>${g} games · ${winL}</small><a href="${mygmBase()}?tab=rosters&list=league&p=${p.pid}${ownerOf[p.pid] ? '' : '&fa=1'}&back=${encodeURIComponent(link({ view: 'players' }))}&backl=${encodeURIComponent('Advanced Stats')}">Rosters card</a><button type="button" class="asx-pc-rep" data-report="${p.pid}">Scouting report</button></div>
+      </div>`;
+    }).join('');
+    return `<div class="asx-pcards">${cards}${addCard()}</div>${note ? `<p class="as-note">${esc(note)}</p>` : ''}`;
+  };
+  const workspace = () => {
+    if (!P.length) return `<div class="asx-pcards">${addCard('solo')}</div><p class="empty asx-empty">Pick up to ${MAX} players to chart: search above, tap a name on Leaders, or use + Compare on Rosters (same list).</p>`;
+    const ch = CHARTS.find(c => c[0] === O.chart) ?? CHARTS[0];
+    return `${playerCards()}
+      <div class="asx-tools"><div class="asx-ctabs" role="tablist">${CHARTS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === ch[0]}" class="${k === ch[0] ? 'on' : ''}" data-o="chart" data-v="${k}">${l}</button>`).join('')}</div>
+      ${ch[0] === 'role' ? '<span class="asx-wnote">Role always uses the whole season</span>' : seg('win', WINS, O.win)}</div>
+      <div class="asx-chart">${ch[2]() || '<p class="empty">Nothing to chart for these players in this window.</p>'}</div>
+      <details class="asx-how"><summary>How Advanced Stats works</summary><p class="cm-rule">Everything comes from Sleeper's per-game box scores (the same games as Rosters; All-Star Game left out), scored with each season's league scoring. Team totals per game (for usage, shares, rest days, pace and opponent strength) are saved nightly in data/adv-stats.json; this week's games are added live. Windows: Season = every game of the season picked; Last N = his last N games played. Percentiles and the scatter pool always use season averages (${POOL_MIN}+ minutes a game). The player list is the same as Rosters' Compare (up to ${MAX}).</p></details>`;
+  };
+
+  // ---------- Scouting report (owner, Dec 4 2026, "C") ----------
+  // One player, top to bottom: hero with 6 numbers + league ranks, then short sections, each a one-line takeaway written from his
+  // numbers over his chart. Always his whole season (career: every league season). Player = O.rp if picked, else the first.
+  const takeaway = (t, txt) => `<p class="asx-take"><b>${esc(t)}</b><span>${txt}</span></p>`;
+  const report = () => {
+    const withG = P.filter(x => x.games.length);
+    if (!P.length) return `<div class="asx-pcards">${addCard('solo')}</div><p class="empty asx-empty">Pick a player for his scouting report: search above, or tap a name on Leaders.</p>`;
+    const base = withG.find(x => x.pid === O.rp) ?? withG[0];
+    if (!base) return `<p class="empty">No games yet for ${esc(P.map(p => p.name).join(', '))}.</p>`;
+    const games = base.games;
+    const p = { ...base, color: COLORS[0], win: games, line: windowLine(games) };
+    const l = p.line, g = l.gp || 1;
+    const fpg = l.fp / g, last = games.slice(-5), l5 = last.length ? mean(last.map(x => x.line.fp)) : null;
+    const grp = p.group;
+    const posPct = grp ? pctRank(sortedVals('fpg', grp, 'pos'), fpg) : null;
+    const rk = (k, v) => { const r = rankIn(k, v); return r ? `${ord(r)} in NBA` : 'not ranked'; };
+    const stat = (v, lab, sub, cls = '') => `<div class="asx-rstat ${cls}"><b>${v}</b><span>${lab}</span><small>${sub}</small></div>`;
+    const diff = l5 != null ? l5 - fpg : null;
+    const GW = { G: 'guards', F: 'forwards', C: 'centers' };
+    const hero = `<div class="asx-rhero">
+      <div class="asx-rid"><img src="${playerPhoto(DATA, p.pid)}" alt="" onerror="this.style.visibility='hidden'"><div><p class="asx-rk2">Scouting report · ${season === 'career' ? 'career' : sLabel(season)}</p><h2>${esc(p.name)}</h2><p class="asx-rmeta">${metaOf(p.pid)} · ${l.gp} games</p></div></div>
+      <div class="asx-rstats">
+        ${stat(f1(fpg), 'FP/G', rk('fpg', fpg))}
+        ${stat(l.usg != null ? `${f1(l.usg)}%` : '–', 'Usage', l.usg != null ? rk('usg', l.usg) : 'no team totals')}
+        ${stat(l.ts != null ? pc(l.ts) : '–', 'True shooting', rk('ts', l.ts))}
+        ${stat(f1(l.min / g), 'Minutes', rk('min', l.min / g))}
+        ${stat(l5 != null ? f1(l5) : '–', 'Last 5 FP/G', diff == null ? '' : `${diff >= 0 ? '+' : '−'}${f1(Math.abs(diff))} vs season`, diff == null ? '' : diff >= 2 ? 'up' : diff <= -2 ? 'down' : '')}
+        ${stat(posPct != null ? ord(Math.min(99, Math.round(posPct * 100))) : '–', 'Percentile', grp ? `FP/G among ${GW[grp]}` : 'no position')}
+      </div>
+      ${withG.length > 1 ? `<div class="asx-rpick">${withG.map(x => `<button type="button" class="${x.pid === p.pid ? 'on' : ''}" data-o="rp" data-v="${x.pid}"><img src="${playerPhoto(DATA, x.pid)}" alt="" loading="lazy">${esc(x.short)}</button>`).join('')}</div>` : ''}
+    </div>`;
+    // Takeaways, written from his numbers.
+    const form = diff == null ? 'Not enough games yet.' : Math.abs(diff) < 2 ? `Steady: ${f1(l5)} FP/G over his last 5, right at his ${f1(fpg)} average.` : diff > 0 ? `Heating up: ${f1(l5)} FP/G over his last 5, <b>${f1(diff)} above</b> his ${f1(fpg)} average.` : `Cooling off: ${f1(l5)} FP/G over his last 5, <b>${f1(-diff)} below</b> his ${f1(fpg)} average.`;
+    const pcs = STATS.map(([k, lab, f]) => [lab, pctOf(k, f(l), grp)]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
+    const poolW = O.pool === 'nba' ? 'the whole NBA' : O.pool === 'rost' ? 'rostered players' : grp ? GW[grp] : 'the pool';
+    const prof = pcs.length ? `Best vs ${poolW}: ${pcs.slice(0, 2).map(([lab, v]) => `<b>${lab}</b> (${ord(Math.max(1, Math.min(99, Math.round(v * 100))))})`).join(', ')}. Weakest: ${pcs.slice(-1).map(([lab, v]) => `<b>${lab}</b> (${ord(Math.max(1, Math.min(99, Math.round(v * 100))))})`).join('')}.` : 'No percentiles yet.';
+    const wk = roleWeeks(games);
+    const roleT = (() => {
+      if (wk.length < 4) return `${wk.length} week${wk.length === 1 ? '' : 's'} of games so far: too early to call a role change.`;
+      const a = wk.slice(-3), b = wk.slice(0, -3);
+      const du = mean(a.map(w => w.usg).filter(x => x != null)) - mean(b.map(w => w.usg).filter(x => x != null));
+      const dm = mean(a.map(w => w.min)) - mean(b.map(w => w.min));
+      const parts = [];
+      if (Number.isFinite(du) && Math.abs(du) >= 2) parts.push(`usage <b>${du > 0 ? 'up' : 'down'} ${f1(Math.abs(du))} points</b>`);
+      if (Number.isFinite(dm) && Math.abs(dm) >= 3) parts.push(`minutes <b>${dm > 0 ? 'up' : 'down'} ${f1(Math.abs(dm))}</b> a game`);
+      if (!parts.length) return 'Same role as earlier: usage and minutes within a small band over the last 3 weeks.';
+      const up = [du, dm].filter(Number.isFinite).every(x => x >= 0), down = [du, dm].filter(Number.isFinite).every(x => x <= 0);
+      return `${up ? 'Bigger role' : down ? 'Smaller role' : 'Role shifting'}: ${parts.join(' and ')} in the last 3 weeks vs the weeks before.`;
+    })();
+    const c = consistency(games.map(x => x.line.fp));
+    const consT = c.n < 3 ? 'Too few games yet.' : `${c.cv != null && c.cv < 0.25 ? 'Steady' : c.cv != null && c.cv > 0.4 ? 'Boom or bust' : 'Normal swings'}: floor ${f1(c.floor)}, ceiling ${f1(c.ceil)}; a boom in ${pc(c.boom)} of games, a bust in ${pc(c.bust)}.`;
+    const bySeason = {}; for (const s of seasons) bySeason[s] = advs[s] ? defenseDiffs(advs[s]) : null;
+    const sp = splits(games.map(x => ({ ...x, defd: bySeason[x.season]?.[x.opp]?.[grp ?? 'all']?.diff })), { opp: Object.values(bySeason).some(Boolean) });
+    const spT = (() => {
+      let best = null;
+      for (const grpN of [...new Set(sp.map(r => r.group))]) {
+        const rows = sp.filter(r => r.group === grpN && r.n >= 3);
+        if (rows.length < 2) continue;
+        const hi = rows.reduce((a, b) => (b.fp > a.fp ? b : a)), lo = rows.reduce((a, b) => (b.fp < a.fp ? b : a));
+        if (!best || hi.fp - lo.fp > best.d) best = { d: hi.fp - lo.fp, hi, lo, grpN };
+      }
+      if (!best || best.d < 2) return 'No split stands out: about the same in every situation (3+ games each).';
+      const PH = { 'Back-to-back': 'on back-to-backs', '1 day off': 'with 1 day off', '2+ days off': 'with 2+ days off', Home: 'at home', Away: 'on the road', Started: 'as a starter', 'Off the bench': 'off the bench', 'Soft defense (+5%)': 'vs soft defenses', 'Average (±5%)': 'vs average defenses', 'Tough defense (−5%)': 'vs tough defenses' };
+      const ph = r => PH[r.label] ?? r.label.toLowerCase();
+      return `Better ${ph(best.hi)}: <b>${f1(best.hi.fp)}</b> FP/G (${best.hi.n} games) vs ${f1(best.lo.fp)} ${ph(best.lo)} (${best.lo.n}).`;
+    })();
+    const sum = Object.fromEntries(MIX.map(([k]) => [k, 0]));
+    for (const x of games) { const m = fpMix(x.line, scoringOf[x.season]); for (const [k] of MIX) sum[k] += m[k]; }
+    const posTot = MIX.reduce((s, [k]) => s + Math.max(0, sum[k]), 0) || 1;
+    const top2 = MIX.filter(([k]) => sum[k] > 0).sort((a, b) => sum[b[0]] - sum[a[0]]).slice(0, 2);
+    const mixT = top2.length ? `<b>${pc(sum[top2[0][0]] / posTot)}</b> of his positive points come from ${top2[0][1].toLowerCase()}${top2[1] ? `, ${pc(sum[top2[1][0]] / posTot)} from ${top2[1][1].toLowerCase()}` : ''}.` : '';
+    // Charts drawn for this one player (the chart functions read P).
+    const keep = P, keepRole = O.role;
+    P = [p]; O.role = p.pid;
+    const sec = (t, txt, html) => (html ? `<section class="asx-rsec">${takeaway(t, txt)}${html}</section>` : '');
+    const out = `${hero}
+      ${sec('Form', form, trendCard())}
+      ${sec('Profile', prof, profileCard())}
+      ${sec('Role', roleT, roleCard())}
+      ${sec('Consistency', consT, consistencyCard())}
+      ${sec('Splits', spT, splitCard())}
+      ${sec('Points mix', mixT, mixCard())}`;
+    P = keep; O.role = keepRole;
+    return `${out}${P.length < MAX ? `<div class="asx-pcards asx-radd">${addCard('solo')}</div>` : ''}`;
+  };
+
+  // Navy page header (owner, Dec 4 2026, like Rosters / Standings): title per tab, numbers, season chips, tabs along the bottom.
+  const header = () => {
+    const tab = O.view === 'teams' ? (O.kind === 'fantasy' ? 'league' : 'nba') : O.view;
+    const TABS = [['leaders', 'Leaders'], ['players', 'Players'], ['report', 'Scouting report'], ['nba', 'NBA teams'], ['league', 'League teams']];
+    const TITLE = { leaders: 'League leaders', players: 'Player workspace', report: 'Scouting report', nba: 'NBA teams', league: 'League teams' };
+    const nums = tab === 'leaders' ? [[poolAll.length, 'qualified'], [most, 'most games']] : tab === 'players' || tab === 'report' ? [[`${P.length}/${MAX}`, 'players']] : tab === 'nba' ? [[`${O.teams.length}/${MAX}`, 'teams']] : [[leagueOwners.length, 'teams']];
+    return `<header class="asx-head">
+      ${params.get('back') ? `<a class="asx-back" href="${esc(params.get('back'))}">← Back to ${esc(params.get('backl') || 'the last page')}</a>` : ''}
+      <div class="asx-top"><div><p class="asx-k">Advanced Stats · ${season === 'career' ? 'Career' : sLabel(season)}</p><h1 class="asx-title">${TITLE[tab]}</h1></div>
+        <div class="asx-nums">${nums.map(([v, k]) => `<span><b>${v}</b><small>${k}</small></span>`).join('')}</div></div>
+      <div class="asx-seasons">${[...seasonsAll.map(s => [s, sLabel(s)]), ['career', 'Career']].map(([s, l]) => `<a class="${season === s ? 'on' : ''}" href="${link({ season: s === cur.season ? '' : s, view: O.view, kind: O.view === 'teams' ? O.kind : '' })}">${l}</a>`).join('')}</div>
+      <nav class="asx-tabs" aria-label="Advanced Stats views">${TABS.map(([v, l]) => `<button type="button" class="${tab === v ? 'on' : ''}" data-o="tab" data-v="${v}"${tab === v ? ' aria-current="page"' : ''}>${l}</button>`).join('')}</nav>
+    </header>
+    ${advNow ? '' : `<p class="as-note">Team totals for ${season === 'career' ? cur.season : season} arrive with the next nightly update (usage, shares, rest days and team views use them).</p>`}`;
+  };
+
   // ---------- Page ----------
   const draw = () => {
-    const head = betaCard('Advanced Stats', `
-      ${params.get('back') ? `<a class="bk-back" href="${esc(params.get('back'))}">← Back to ${esc(params.get('backl') || 'the last page')}</a>` : ''}
-      ${seg('tab', [['leaders', 'Leaders'], ['players', 'Players'], ['nba', 'NBA Teams'], ['league', 'League Teams']], O.view === 'teams' ? (O.kind === 'fantasy' ? 'league' : 'nba') : O.view)}
-      <div class="dvp-seg as-seg">${[...seasonsAll.map(s => [s, `${s}-${String(Number(s) + 1).slice(2)}`]), ['career', 'Career']].map(([s, l]) => `<a class="ct-chip${season === s ? ' on' : ''}" href="${link({ season: s === cur.season ? '' : s })}">${l}</a>`).join('')}</div>
-      ${O.view === 'leaders' ? '' : seg('win', WINS, O.win)}
-      ${advNow ? '' : `<p class="as-note">Team totals for ${season === 'career' ? cur.season : season} arrive with the next nightly update (usage, shares, rest days and team views use them).</p>`}`, { sub: 'charts from every box score' });
+    const head = header();
     let cards;
-    if (O.view === 'leaders') cards = `${leadersCard()}${leadersTabTeam()}`;
+    if (O.view === 'leaders') cards = `${leadersWall()}${leadersTabTeam()}`;
     else if (O.view === 'teams') {
+      const win = `<div class="asx-tools">${seg('win', WINS, O.win)}</div>`;
       if (O.kind === 'fantasy') cards = `${fantasyCards()}${leagueTeamLeaders()}`;
-      else { const T = teamStats(); cards = `${betaCard('NBA teams', teamPicker(), { sub: `${O.teams.length}/${MAX}` })}${nbaTeamLeaders()}${teamProfileCard(T)}${usageTreeCard()}${teamMapCard(T)}`; }
-    } else {
-      cards = `${pickerCard()}${trendCard()}${profileCard()}${scatterCard()}${consistencyCard()}${mixCard()}${roleCard()}${splitCard()}
-        ${betaCard('How it works', `<p class="cm-rule">Everything comes from Sleeper's per-game box scores (the same games as the 2K breakdown; All-Star Game left out), scored with each season's league scoring. Team totals per game (for usage, shares, rest days, pace and opponent strength) are saved nightly in data/adv-stats.json; this week's games are added live. Windows: Season = every game of the season picked; Last N = his last N games played. Percentiles and the scatter pool always use season averages (${POOL_MIN}+ minutes a game).</p>`)}`;
-    }
-    body.innerHTML = `<div class="as-page">${head}${cards}</div>`;
+      else { const T = teamStats(); cards = `${win}${betaCard('NBA teams', teamPicker(), { sub: `${O.teams.length}/${MAX}` })}${nbaTeamLeaders()}${teamProfileCard(T)}${usageTreeCard()}${teamMapCard(T)}`; }
+    } else if (O.view === 'report') cards = report();
+    else cards = workspace();
+    body.innerHTML = `<div class="as-page asx">${head}${cards}</div>`;
     bind();
     // Hot streaks: read the recent box scores once, then fill just that board (filters redraw from the loaded data).
     // Every hot board on the page (Leaders + Team leaders) is redrawn from the loaded data (scroll position kept).
@@ -623,6 +800,9 @@ export async function renderAdvanced(body, params, h) {
     }
   };
   let hotLoading = false;
+  let fddOut = null;
+  // keep the tab in the address, so a reload / pull to refresh stays on it
+  const syncUrl = () => { try { history.replaceState(null, '', link({ view: O.view, kind: O.view === 'teams' ? O.kind : '', team: params.get('team') ?? '' })); } catch { /* fine */ } };
   const redraw = async reload => { if (reload) { P = await loadPlayers(); if (!body.isConnected) return; } const y = window.scrollY; draw(); window.scrollTo(0, y); };
 
   function bind() {
@@ -635,7 +815,8 @@ export async function renderAdvanced(body, params, h) {
         if (k === 'tab') {
           if (v === 'nba' || v === 'league') { O.view = 'teams'; O.kind = v === 'league' ? 'fantasy' : 'nba'; } else O.view = v;
           saveO();
-          redraw(O.view === 'players');
+          syncUrl();
+          redraw(O.view === 'players' || O.view === 'report').then(() => window.scrollTo(0, 0));
           return;
         }
         O[k] = k === 'scatter' || k === 'ltop' ? Number(v) : k === 'win' && v !== 'season' ? Number(v) : v;
@@ -643,11 +824,19 @@ export async function renderAdvanced(body, params, h) {
         redraw(k === 'win');
         return;
       }
+      const lo = e.target.closest('[data-lopen]');
+      if (lo) {
+        O.lopen = lo.dataset.lopen || null; saveO(); redraw();
+        if (O.lopen) body.querySelector('.asx-tile.open')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        return;
+      }
+      const rep = e.target.closest('[data-report]');
+      if (rep) { O.rp = rep.dataset.report; O.view = 'report'; saveO(); syncUrl(); redraw().then(() => window.scrollTo(0, 0)); return; }
       const ch = e.target.closest('[data-chart]');
       if (ch) { // Leaders: chart this player (Players view, added to the compare list when there's room)
         const pid = ch.dataset.chart;
         if (!tray().includes(pid)) { if (tray().length < MAX) gmSave('gm-bk-cmp', [...tray(), pid]); else note = `The compare list holds ${MAX} players: remove one to add ${nameOf(pid)}.`; }
-        O.view = 'players'; saveO(); redraw(true).then(() => window.scrollTo(0, 0));
+        O.view = 'players'; saveO(); syncUrl(); redraw(true).then(() => window.scrollTo(0, 0));
         return;
       }
       const rm = e.target.closest('[data-rm]');
@@ -655,7 +844,7 @@ export async function renderAdvanced(body, params, h) {
       const trm = e.target.closest('[data-trm]');
       if (trm) { O.teams = O.teams.filter(x => x !== trm.dataset.trm); if (!O.teams.length) O.teams = ['ATL']; saveO(); redraw(); return; }
       const add = e.target.closest('[data-add]');
-      if (add) { if (tray().length < MAX && !tray().includes(add.dataset.add)) gmSave('gm-bk-cmp', [...tray(), add.dataset.add]); redraw(true); return; }
+      if (add) { if (tray().length < MAX && !tray().includes(add.dataset.add)) gmSave('gm-bk-cmp', [...tray(), add.dataset.add]); if (O.view === 'report') { O.rp = add.dataset.add; saveO(); } redraw(true); return; }
       const tip = e.target.closest('[data-tip]');
       if (tip) {
         const card = tip.closest('.card');
@@ -665,6 +854,13 @@ export async function renderAdvanced(body, params, h) {
         if (line) line.textContent = tip.dataset.tip;
       }
     });
+    // Filter dropdowns: one open at a time; a tap outside closes them.
+    const dds = [...page.querySelectorAll('.asx-fdd')];
+    dds.forEach(d => d.addEventListener('toggle', () => { if (d.open) dds.forEach(x => { if (x !== d) x.open = false; }); }));
+    if (dds.length && !fddOut) {
+      fddOut = e => { if (!body.isConnected) { document.removeEventListener('click', fddOut); return; } if (!e.target.closest('.asx-fdd')) body.querySelectorAll('.asx-fdd[open]').forEach(x => { x.open = false; }); };
+      document.addEventListener('click', fddOut);
+    }
     page.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('[data-tip]')) { e.preventDefault(); e.target.click(); } });
     page.querySelector('[data-lteam]')?.addEventListener('change', e => { O.lteam = e.target.value; saveO(); redraw(); });
     page.querySelector('[data-ltl]')?.addEventListener('change', e => { O.ltl = e.target.value; saveO(); redraw(); });
