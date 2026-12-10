@@ -124,6 +124,18 @@ service cloud.firestore {
 
     // Shared Starting 9 (owner, Nov 11 2026): s9/{owner} = { owner, s: { pid: spot }, c: custom?, t }. Anyone may read it (other
     // managers' MyGM views); only that team's linked manager (or the commish) writes it. Nothing else of a depth chart is shared.
+    // Inbox award emails (Dec 9 2026): mail/{season-award} = { k, s, a, title, basis, j (the list as JSON text), t }. Anyone
+    // may read (every manager's inbox); only the commish sends them from Award races.
+    match /mail/{id} {
+      allow read: if true;
+      allow create, update: if isCommish()
+        && request.resource.data.keys().hasOnly(['k', 's', 'a', 'title', 'basis', 'j', 't'])
+        && request.resource.data.k is string && request.resource.data.s is string && request.resource.data.a is string
+        && request.resource.data.j is string && request.resource.data.j.size() < 20000
+        && request.resource.data.t == request.time;
+      allow delete: if isCommish();
+    }
+
     match /s9/{owner} {
       allow read: if true;
       allow create, update: if ((isMember() && myTeam() == owner) || isCommish())

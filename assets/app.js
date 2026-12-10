@@ -33,6 +33,7 @@ import { MIN_JURORS, loadVotes, sameRuling, tally, tradeCases, voteId } from './
 import { playerTrades, tradeTree } from './tradetree.js';
 import { benchDates, chicagoDate, hintsFor, lawFor, lawMarks, lawPoints, lineupGames, loadLockDocs, lockDocId, weekBoxes } from './locks.js';
 import { planWeek } from './wsp.js';
+import { pRow, renderInbox } from './inbox.js';
 import { betaCard, isMyGMPlus, isTestTab, mygmBase, testTabs } from './test-features.js';
 import { dvpChips, renderDefense } from './defense-ui.js';
 import { renderLockSlots } from './lockslots-ui.js';
@@ -5966,11 +5967,12 @@ async function renderDesk(body, params) {
   const view = ['injuries', 'notes', 'trophies'].includes(params.get('view')) ? params.get('view') : 'desk';
   const teamQ = route().page === 'mygmplus' && params.get('team') ? { team: me } : {};
   const deskHash = `${mygmBase()}?${new URLSearchParams({ tab: 'desk', ...teamQ })}`;
-  const back = { ret: deskHash, retl: 'Back to My Desk' };
+  const inbox = isMyGMPlus(); // MyGM+ test (owner, Dec 9 2026): the desk is an Inbox there
+  const back = { ret: deskHash, retl: inbox ? 'Back to Inbox' : 'Back to My Desk' };
   const withBack = hash => `${hash}${hash.includes('?') ? '&' : '?'}${new URLSearchParams(back)}`;
   const deskViewHash = id => `${mygmBase()}?${new URLSearchParams({ tab: 'desk', ...(id !== 'desk' ? { view: id } : {}), ...teamQ })}`;
   const sub =`<div class="desk-top">${gmTeamPick(me, season, 'desk')}
-    <div class="st-tabs desk-sub" role="tablist">${[['desk', 'My Desk'], ['injuries', 'Injury Report'], ['notes', 'Notes'], ['trophies', 'Trophy Room']].map(([id, l]) => `<a role="tab" class="${view === id ? 'on' : ''}" href="${deskViewHash(id)}">${l}</a>`).join('')}</div></div>`;
+    <div class="st-tabs desk-sub" role="tablist">${[['desk', inbox ? 'Inbox' : 'My Desk'], ['injuries', 'Injury Report'], ['notes', 'Notes'], ['trophies', 'Trophy Room']].map(([id, l]) => `<a role="tab" class="${view === id ? 'on' : ''}" href="${deskViewHash(id)}">${l}</a>`).join('')}</div></div>`;
   if (view === 'notes') { // Notes (owner, Nov 15 2026: its own sub-tab, like the Injury Report)
     body.innerHTML = `${sub}<div id="desk-notes-tab" class="desk-page"></div>`;
     bindTeamPick(body);
@@ -5985,6 +5987,15 @@ async function renderDesk(body, params) {
     body.innerHTML = `${sub}<div id="desk-inj"></div>`;
     bindTeamPick(body);
     return renderInjuries($('#desk-inj', body), params, me);
+  }
+  if (inbox) {
+    body.innerHTML = `${sub}<div class="loading">Fetching your mail…</div>`;
+    bindTeamPick(body);
+    const { msgs, notes } = await inboxMessages(me, withBack, deskHash);
+    if (!inOffice()) return;
+    body.innerHTML = `${sub}<div id="ib-host"></div>`;
+    bindTeamPick(body);
+    return renderInbox($('#ib-host', body), msgs, { esc, gmLoad, gmSave, owner: me, team: teamName(me, season), sub: '', notes, photo: pid => playerPhoto(DATA, pid) });
   }
   body.innerHTML = `${sub}<div class="loading">Clearing off your desk…</div>`;
   bindTeamPick(body);
@@ -6270,6 +6281,400 @@ async function renderDesk(body, params) {
 }
 const DESK_OPEN = { acked: false, ndone: false, edit: null, draft: '' };
 
+// ---------- Inbox (MyGM+ test, owner Dec 9 2026; replaces My Desk there; UI in assets/inbox.js) ----------
+// inboxMessages(me, withBack) builds every email for one team from the site's data, each visit:
+//  Team Doctor: one email per injury-log event of a player on the roster (data/injury-log.json, last 30 days, + changes since
+//   the last nightly check, injuryDiff) with every field Sleeper and ESPN give; the week's injury brief (you + opponent).
+//  League Office: this season's record events (records.js; personal ones of this team + every league one), Weekly Props
+//   (data/props.json, one per week once built), award winners (Firestore mail/{season-award}, sent by the commish from Award
+//   races), Wager Weeks (who's up, who paid, the parlay result from wager.json).
+//  Assistant Coach: each morning's lock calls (data/coach-log.json c + t), a live heads-up when a starter's final game beat his
+//   projection (same rule as My Desk, DESK_LOCK), a weekly taxi report (game logs of today's taxi players: best score of the
+//   week, last 5 FP/G + minutes vs before), players in form (breakdown.js recentForm: FORM rule = Hot / Minutes up).
+// Messages built from "right now" data (brief, form) are kept on this device once their week is over (localStorage
+// ib-keep-{owner}, not synced) so last week's email doesn't change or vanish.
+const IB_KEY = 'AIzaSyBc3-Ejlfxj_9ul7K-2CqZxWi_QMqBJLE0';
+const IB_DOCS = 'https://firestore.googleapis.com/v1/projects/dynasty-hof/databases/(default)/documents';
+const fsVal = v => (v == null ? null : 'stringValue' in v ? v.stringValue : 'integerValue' in v ? Number(v.integerValue) : 'doubleValue' in v ? v.doubleValue : 'booleanValue' in v ? v.booleanValue : 'timestampValue' in v ? v.timestampValue : null);
+// Award emails the commish sent: [{ id, k, s, a, title, basis, list, t (ms) }].
+async function loadMail() {
+  const res = await fetch(`${IB_DOCS}/mail?key=${IB_KEY}&pageSize=300`, { cache: 'no-store' });
+  if (res.status === 403 || res.status === 404) return [];
+  if (!res.ok) throw new Error(`mail ${res.status}`);
+  const j = await res.json();
+  return (j.documents ?? []).map(d => {
+    const f = Object.fromEntries(Object.entries(d.fields ?? {}).map(([k, v]) => [k, fsVal(v)]));
+    let list = [];
+    try { list = JSON.parse(f.j ?? '[]'); } catch { /* bad list = empty */ }
+    return { id: d.name.split('/').pop(), ...f, list, t: Date.parse(f.t) || 0 };
+  });
+}
+const ibHash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
+const ibLast = n => String(n ?? '').split(' ').filter(x => !/^(Jr\.?|Sr\.?|II|III|IV)$/.test(x)).at(-1) ?? '';
+const ibStrip = html => String(html ?? '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Award emails (owner: "fluff text is already handled"): what the League Office says for each award.
+const AWARD_MAIL = {
+  gm: ['GM of the Year', 'The front office of the year: the most locked points added by this season’s trades, pickups, rookies and drops, among playoff teams.'],
+  poy: ['Player of the Year', 'The player who put the most locked points on the board this season, for every team he started for.'],
+  mvp: ['League MVP', 'The most total fantasy points in the NBA this season, rostered or not.'],
+  roy: ['Rookie of the Year', 'The rookie with the most total fantasy points this season.'],
+  stars: ['All-Stars', 'Named at the NBA All-Star break: the top 5 guards, forwards and centers in total fantasy points.'],
+  fantasy: ['All-Fantasy Team', 'The 10 best fantasy seasons on playoff teams.'],
+  rookies: ['All-Rookie Team', 'The five best rookie seasons.'],
+  draft: ['Draft of the Year', 'The best rookie class from this season’s draft, judged on year one.'],
+  steal: ['Steal of the Draft', 'The pick that beat its draft spot by the most in year one.'],
+  finals: ['Championship MVP', 'The champion’s top scorer in the title game.'],
+};
+const AWARD_BASIS = { sleeper: 'Sleeper’s season totals', gbg: 'game-by-game totals', one: '' };
+
+async function inboxMessages(me, withBack, deskHash) {
+  const cur = DATA.seasons.at(-1);
+  const season = cur.season;
+  const notes = [];
+  const msgs = [];
+  const add = m => msgs.push({ pids: [], ...m, preview: m.preview ?? ibStrip(m.body).slice(0, 140) });
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const dayName = d => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short' });
+  const dayLong = d => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  const [state, all, league, rosters, schedule, injLog, coachLog, propsFile, mail] = await Promise.all([
+    get('/v1/state/nba', {}),
+    get('/v1/players/nba', {}),
+    get(`/v1/league/${cur.leagueId}`, {}),
+    get(`/v1/league/${cur.leagueId}/rosters`, []),
+    get(`/schedule/nba/regular/${season}`, []),
+    fetch(`data/injury-log.json?t=${Date.now()}`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(f => (f?.version === INJ_LOG_VERSION ? f : null)).catch(() => null),
+    fetch(`data/coach-log.json?t=${Date.now()}`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null),
+    loadPropsFile(),
+    loadMail().catch(() => { notes.push('award emails'); return []; }),
+    loadWagerResults(),
+  ]);
+  const espn = (await espnInjuries(all).catch(() => null)) ?? {};
+  if (!injLog) notes.push('the injury log');
+  const scoring = league?.scoring_settings ?? {};
+  const roster = (rosters ?? []).find(r => r.owner_id === me);
+  const onTeam = new Set(roster?.players ?? []), taxi = new Set(roster?.taxi ?? []), irSet = new Set(roster?.reserve ?? []), starters = new Set(roster?.starters ?? []);
+  const pname = pid => { const a = all?.[pid]; return a ? `${a.first_name ?? ''} ${a.last_name ?? ''}`.trim() : DATA.players?.[pid]?.n ?? `Player ${pid}`; };
+  const photo = pid => playerPhoto(DATA, pid);
+  const cardHref = (owner, pid) => withBack(`${mygmBase()}?${new URLSearchParams({ tab: 'rosters', team: owner, p: pid })}`);
+  const slotOf = pid => (taxi.has(pid) ? 'Taxi' : irSet.has(pid) ? 'IR' : starters.has(pid) ? 'Starter' : 'Bench');
+  const meta = pid => { const a = all?.[pid] ?? {}; return [(a.fantasy_positions ?? []).join('/'), a.team, onTeam.has(pid) ? slotOf(pid) : ''].filter(Boolean).join(' · '); };
+  const mgrPic = o => avatarUrl(DATA.owners?.[o]?.avatar);
+  const link = (href, text) => `<p class="ib-cta"><a href="${esc(href)}">${text}</a></p>`;
+
+  // Week dates from the NBA schedule; emails about a week go out the morning it starts / the morning after it ends.
+  const weekDates = {};
+  for (const g of schedule ?? []) {
+    if (!g?.week || !g.date) continue;
+    const d = (weekDates[g.week] ??= { from: g.date, to: g.date });
+    if (g.date < d.from) d.from = g.date;
+    if (g.date > d.to) d.to = g.date;
+  }
+  const lastW = Math.max(0, ...Object.keys(weekDates).map(Number));
+  const morning = date => Date.parse(`${date}T13:00:00Z`); // ~7 AM Central
+  const weekStart = w => (weekDates[w] ? morning(weekDates[w].from) : weekDates[lastW] ? morning(weekDates[lastW].to) + (w - lastW) * 7 * 864e5 : Date.now());
+  const weekEnd = w => (weekDates[w] ? morning(weekDates[w].to) + 864e5 : weekStart(w) + 7 * 864e5);
+  const inSeason = state?.season_type === 'regular' && String(state.season) === String(season);
+  let week = inSeason ? Number(state.week) || 1 : null;
+  if (week && weekDates[week]?.to < today && weekDates[week + 1]) week++;
+  const doneW = DATA.games.filter(g => String(g.s) === String(season)).reduce((m, g) => Math.max(m, g.w), 0); // newest week with final scores
+  const pill = (s, bad) => `<span class="ib-pill${bad ? ' bad' : /^active$/i.test(s) ? '' : ' warn'}">${esc(s)}</span>`; // red = out, gold = day-to-day, green = active
+
+  // ===== Team Doctor: injury designations + updates =====
+  if (injLog && roster) {
+    const live = injuryDiff(injLog.last, injuryNow(all, espn, injLog.last), new Date().toISOString());
+    const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    const seen = new Set();
+    for (const [ev, isLive] of [...(injLog.events ?? []).filter(e => e.at >= since).map(e => [e, false]), ...live.map(e => [e, true])]) {
+      if (!onTeam.has(ev.pid)) continue;
+      const id = `doc|${ev.pid}|${ev.k}|${ibHash(JSON.stringify(ev.k === 'upd' ? ev.ch : ev.st))}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const s = ev.st ?? {};
+      const nm = s.nm ?? pname(ev.pid);
+      const status = s.s ?? s.e ?? 'Listed';
+      const ch = Object.fromEntries((ev.ch ?? []).map(c => [c[0], c]));
+      const subject = ev.k === 'new' ? `${nm} added to the injury report: ${status}${s.b ? ` (${s.b})` : ''}`
+        : ev.k === 'off' ? `${nm} is off the injury report`
+          : ch.o && ch.o[2] ? `${nm} ruled out for the season`
+            : ch.s ? `${nm}: ${ch.s[1] ?? 'none'} → ${ch.s[2] ?? 'active'}`
+              : ch.e ? `${nm}: ESPN ${ch.e[1] ?? 'none'} → ${ch.e[2] ?? 'cleared'}`
+                : ch.r ? `${nm}: return estimate ${ch.r[1] ? `${shortMd(ch.r[1])} → ` : ''}${ch.r[2] ? shortMd(ch.r[2]) : 'removed'}`
+                  : ch.b ? `${nm}: injury now listed as ${ch.b[2] ?? 'unspecified'}`
+                    : ch.c ? `${nm}: new report from ESPN` : `${nm}: Sleeper's note updated`;
+      const lines = ev.k === 'new' ? [`Added to the report as <b>${esc(status)}</b>`] : ev.k === 'off' ? ['Off Sleeper’s and ESPN’s injury reports: <b>cleared</b>'] : ev.ch.map(injChangeLine).filter(Boolean);
+      const field = (k, v) => (v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '');
+      const report = `<dl class="ib-dl">
+        ${field('Sleeper status', esc(s.s ?? (ev.k === 'off' ? 'none' : '')))}${field('Injury', esc(s.b ?? ''))}${field('Sleeper note', esc(s.n ?? ''))}
+        ${field('ESPN status', esc(s.e ?? ''))}${field('Out for the season', s.o ? 'Yes' : '')}${field('Est. return', s.o ? 'Out for the season' : s.r ? esc(shortMd(s.r)) : '')}
+        ${field('Injured since', s.d ? esc(shortMd(String(s.d).slice(0, 10))) : '')}</dl>
+        ${s.c ? `<blockquote class="ib-quote"><cite>ESPN report</cite>${esc(s.c)}</blockquote>` : ''}`;
+      add({
+        id, from: 'doc', type: ev.k === 'new' ? 'doc-new' : 'doc-upd', at: isLive ? Date.now() : Date.parse(ev.at), live: isLive, pids: [ev.pid], subject,
+        preview: ibStrip(lines.join(' · ')) + (s.c ? ` · ${s.c}` : ''),
+        body: `<p>${ev.k === 'off' ? `Good news on ${esc(nm)}.` : ev.k === 'new' ? `${esc(nm)} has a new injury designation.` : `There’s an update on ${esc(nm)}.`}${isLive ? ' Spotted since last night’s check.' : ''}</p>
+          ${pRow({ esc }, { photo: photo(ev.pid), name: nm, meta: meta(ev.pid), right: pill(ev.k === 'off' ? 'Active' : status, ev.k !== 'off' && (injBad(status) || s.o)), href: cardHref(me, ev.pid) })}
+          <h4>What changed</h4><ul class="ib-ul">${lines.map(l => `<li>${l}</li>`).join('')}</ul>
+          <h4>${ev.k === 'off' ? 'Last report' : 'Full report'}</h4>${report}`,
+      });
+    }
+  }
+
+  // ===== Team Doctor: weekly injury brief (you + this week's opponent) =====
+  const d = week ? weekDates[week] : null;
+  const opp = week ? (DATA.schedule ?? []).find(m => m.s === season && m.w === week && (m.a === me || m.b === me)) : null;
+  const oppId = opp ? (opp.a === me ? opp.b : opp.a) : null;
+  if (d && roster) {
+    const ESPN_ST = { 'Day-To-Day': 'DTD', Out: 'Out' };
+    const brief = owner => {
+      const r = (rosters ?? []).find(x => x.owner_id === owner);
+      if (!r) return [];
+      const tx = new Set(r.taxi ?? []), st = new Set(r.starters ?? []), ir = new Set(r.reserve ?? []);
+      return (r.players ?? []).filter(pid => !tx.has(pid)).map(pid => {
+        const a = all?.[pid] ?? {}, e = espn[pid];
+        const p = { pid, name: pname(pid), pos: a.fantasy_positions ?? [], team: a.team ?? '', injury: a.injury_status ?? (e ? ESPN_ST[e.status] ?? e.status : null), part: a.injury_body_part, note: a.injury_notes, espn: e, slot: st.has(pid) ? 'Starter' : ir.has(pid) ? 'IR' : 'Bench' };
+        return { p, c: injWeekCall(p, d, true) };
+      }).filter(x => x.c);
+    };
+    const side = (owner, label) => {
+      const rows = brief(owner);
+      const row = x => pRow({ esc }, {
+        photo: photo(x.p.pid), name: x.p.name, meta: [x.p.pos.join('/'), x.p.team, x.p.slot].filter(Boolean).join(' · '), href: cardHref(owner, x.p.pid),
+        right: pill(x.p.injury ?? '—', injBad(x.p.injury) || x.p.espn?.ofs),
+        lines: [esc([x.p.part || [x.p.espn?.side, x.p.espn?.type].filter(Boolean).join(' '), x.p.note || x.p.espn?.detail].filter(Boolean).join(' · ')), estChip(x.p.espn, 'inj-est'), x.c.why ? esc(x.c.why) : '', x.p.espn?.note ? `<span class="ib-note">${esc(x.p.espn.note)}</span>` : ''],
+      });
+      const out = rows.filter(x => x.c.kind === 'out'), part = rows.filter(x => x.c.kind === 'part');
+      return { out, part, pids: rows.map(x => x.p.pid), html: `<h4>${label}</h4>${rows.length ? `${out.length ? `<p class="ib-sub">Out all week</p>${out.map(row).join('')}` : ''}${part.length ? `<p class="ib-sub">May miss part of the week</p>${part.map(row).join('')}` : ''}` : '<p>Full strength (taxi left out).</p>'}` };
+    };
+    const mine = side(me, 'Your team');
+    const them = oppId ? side(oppId, `${teamName(oppId, season)} (${name(oppId)})`) : null;
+    add({
+      id: `brief|${season}|${week}`, from: 'doc', type: 'doc-brief', at: Math.min(weekStart(week), Date.now()), keep: true, pids: [...mine.pids, ...(them?.pids ?? [])].slice(0, 1),
+      subject: `Week ${week} injury brief: ${mine.out.length} out for you${them ? `, ${them.out.length} for ${teamName(oppId, season)}` : ''}`,
+      body: `<p>Here’s where both sides stand for week ${week} (${esc(shortMd(d.from))}–${esc(shortMd(d.to))})${oppId ? `, you vs ${esc(teamName(oppId, season))}` : ''}. Out all week = no games expected; may miss part = back during the week or day-to-day.</p>
+        ${mine.html}${them ? them.html : ''}
+        ${link(withBack(`${mygmBase()}?${new URLSearchParams({ tab: 'desk', view: 'injuries', team: me })}`), 'Open the full Injury Report')}`,
+    });
+  }
+
+  // ===== League Office: records (personal + league-wide, this season) =====
+  try {
+    loadRecordEvents();
+    const best = Object.fromEntries(personalBests(me).map(b => [`${b.cat.id}|${b.r.title}`, b]));
+    const recMsg = (e, personal) => {
+      const h0 = e.holders[0], was = e.prev?.[0];
+      const pid = pidByName(h0.whoText);
+      const now = personal ? best[`${e.cat}|${e.title}`] : null;
+      const label = personal ? 'New personal best' : CHANGE_LABELS[e.type] ?? 'Record';
+      add({
+        id: `${personal ? 'prec' : 'rec'}|${e.s}|${e.w}|${e.cat}|${slug(e.title)}|${e.type ?? ''}`, from: 'office', type: personal ? 'office-prec' : 'office-rec',
+        at: weekEnd(e.w) + (e.order ?? 0) % 1000, pids: pid ? [pid] : [],
+        subject: `${label}: ${e.title}, ${recShort(h0.display)}`,
+        body: `<p>${personal ? `Your team set a new personal best in week ${e.w}.` : `A record changed hands in week ${e.w}${e.holders.some(h => h.who === me) ? ', and it’s yours' : ''}.`}</p>
+          <div class="ib-big"><b>${esc(recShort(h0.display))}</b><span>${esc(e.title)}<small>${esc(recCatTitle(e.cat))}</small></span></div>
+          ${pRow({ esc }, { photo: pid ? photo(pid) : mgrPic(h0.who), name: h0.whoText ?? name(h0.who), meta: [h0.whoText && h0.who ? teamName(h0.who, season) : '', h0.ctx].filter(Boolean).join(' · ') })}
+          <p>${personal ? (was ? `Previous best: ${esc(was.display)}${was.ctx ? ` (${esc(was.ctx)})` : ''}.` : '') : `${previously(e)}.`}${now && now.x.display === h0.display ? ` ${now.x.rank === 1 ? '<b>That’s the league record.</b>' : `Now ${ordinal(now.x.rank)} in the league.`}` : ''}</p>
+          ${link(withBack(personal ? recHref(e.cat, e.title, me) : `#/records/${e.cat}?rec=${slug(e.title)}`), 'See the record board')}`,
+      });
+    };
+    for (const e of EVENTS ?? []) if (String(e.s) === String(season)) recMsg(e, false);
+    for (const e of PERSONAL ?? []) if (e.owner === me && String(e.s) === String(season)) recMsg(e, true);
+  } catch (err) { notes.push(`records (${err.message})`); }
+
+  // ===== League Office: Weekly Props =====
+  for (const W of Object.values(propsWeeks(propsFile, season))) {
+    const lockMs = Date.parse(W.lockAt);
+    const at = Math.min(Date.parse(W.at) || lockMs - 3 * 864e5, lockMs - 864e5);
+    if (!(at <= Date.now())) continue;
+    const open = Date.now() < lockMs;
+    add({
+      id: `props|${season}|${W.week}`, from: 'office', type: 'office-props', at,
+      subject: `Weekly Props, week ${W.week}: picks lock ${prWhen(W.lockAt)}`,
+      body: `<p>${W.props?.length ?? 10} props are up for week ${W.week}: spreads on every game, two totals, two player props and the week props. One point per correct pick, bragging rights only.</p>
+        <div class="ib-big"><b>${open ? esc(prCountdown(W.lockAt).replace(/^in /, '')) : 'Locked'}</b><span>${open ? 'until picks lock' : 'Picks are in'}<small>${esc(prWhen(W.lockAt))} Central, the week’s first tip-off</small></span></div>
+        ${link(withBack(`#/props?${new URLSearchParams({ season, week: W.week })}`), open ? 'Make your picks' : 'See the picks and results')}`,
+    });
+  }
+
+  // ===== League Office: award winners (sent by the commish from Award races) =====
+  for (const m of mail.filter(x => x.k === 'award')) {
+    const [label, blurb] = AWARD_MAIL[m.a] ?? [m.title ?? 'Award', ''];
+    const yours = m.list.filter(r => r.o === me);
+    const team = m.list.length > 3 && !['gm', 'poy', 'mvp', 'roy', 'draft', 'steal'].includes(m.a);
+    add({
+      id: `award|${m.id}|${m.t}`, from: 'office', type: 'office-award', at: m.t || Date.now(), pids: m.list.filter(r => r.pid).slice(0, 1).map(r => r.pid),
+      subject: `${bkSeason(m.s)} ${label}: ${team ? 'the team is in' : `${m.list[0]?.n ?? ''} wins`}`,
+      body: `<p>The ${esc(bkSeason(m.s))} ${esc(label)} ${team ? 'team is' : 'is'} official. ${esc(blurb)}${AWARD_BASIS[m.basis] ? ` Decided on ${AWARD_BASIS[m.basis]}.` : ''}</p>
+        ${yours.length ? `<p class="ib-yours">${yours.length === m.list.length ? 'That’s your team.' : `Your team: ${yours.map(r => esc(r.n)).join(', ')}.`}</p>` : ''}
+        ${m.list.map((r, i) => pRow({ esc }, { photo: r.pid ? photo(r.pid) : mgrPic(r.o), name: `${team ? '' : `${i === 0 ? 'Winner' : ordinal(i + 1)} · `}${r.n}`, meta: r.sub ?? '', right: r.v ? `<b class="ib-v">${esc(r.v)}</b>` : '', href: r.pid ? cardHref(r.o || me, r.pid) : '' })).join('')}
+        ${link(`#/awards`, 'See every banner on the Awards page')}`,
+    });
+  }
+
+  // ===== League Office: Wager Weeks =====
+  if (String(WAGER.season) === String(season)) {
+    const t = wagerWeeks(null);
+    for (const r of t?.weeks ?? []) {
+      const started = (week && r.w <= week) || r.state !== 'upcoming';
+      if (!started) continue;
+      add({
+        id: `wager|${season}|${r.w}|on`, from: 'office', type: 'office-wager', at: Math.min(weekStart(r.w), Date.now()),
+        subject: `Wager Week ${r.w} is here`,
+        body: `<p>Week ${r.w} is a wager week. The lowest score puts up $${WAGER.stake} for the league parlay (nobody pays more than ${WAGER.cap} times; then it’s the next-lowest).</p>
+          <p>${(t.paid[me] ?? 0) >= WAGER.cap ? `You’ve paid ${WAGER.cap} times already, so you’re off the hook.` : `You’ve paid ${t.paid[me] ?? 0} of ${WAGER.cap} times.`} Pot so far: ${money(t.pot)}.</p>
+          ${link('#/home', 'Follow the tracker on Home')}`,
+      });
+      if (r.state === 'final' && (r.payer || r.tied)) {
+        const who = r.tied ? r.tied.map(o => name(o)).join(' & ') : name(r.payer);
+        add({
+          id: `wager|${season}|${r.w}|paid`, from: 'office', type: 'office-wager', at: Math.min(weekEnd(r.w), Date.now()),
+          subject: r.tied ? `Wager Week ${r.w}: a tie for the low score` : `Wager Week ${r.w}: ${who} pays`,
+          body: `<p>${r.tied ? `${esc(who)} tied for the lowest score (${num(r.score)}). The commish decides who pays.` : `${r.payer === me ? 'That’s you: ' : ''}${esc(teamName(r.payer, season))} (${esc(name(r.payer))}) had ${r.payer === r.lowest ? 'the lowest score' : `the lowest score of anyone under the cap (${esc(name(r.lowest))} had ${num(r.lowScore)} but already paid ${WAGER.cap} times)`}: ${num(r.score)}. $${WAGER.stake} goes into the parlay.`}</p>
+            ${r.payer ? pRow({ esc }, { photo: mgrPic(r.payer), name: teamName(r.payer, season), meta: `${name(r.payer)} · paid ${t.paid[r.payer]} of ${WAGER.cap}`, right: `<b class="ib-v">${num(r.score)}</b>` }) : ''}`,
+        });
+      }
+      if (r.bet) {
+        add({
+          id: `wager|${season}|${r.w}|bet|${r.bet.result}`, from: 'office', type: 'office-wager', at: Math.min(weekEnd(r.w) + 864e5, Date.now()), live: true,
+          subject: r.bet.result === 'won' ? `Wager Week ${r.w} parlay hit: ${money(r.bet.each)} each` : `Wager Week ${r.w} parlay missed`,
+          body: `<p>${r.bet.result === 'won' ? `The week ${r.w} ticket cashed for ${money(r.bet.amount)}, split ${t.managers} ways: <b>${money(r.bet.each)}</b> for every manager.` : `The week ${r.w} ticket didn’t hit. On to the next one.`}</p>
+            <p>Season so far: ${t.won} hit, ${t.lost} missed, ${money(t.each)} each.</p>`,
+        });
+      }
+    }
+  }
+
+  // ===== Assistant Coach: morning lock calls (coach-log) =====
+  const cw = coachLog?.seasons?.[season]?.weeks ?? {};
+  for (const [w, wk] of Object.entries(cw)) {
+    const said = new Set(); // a call repeated the next morning (same player, same game) isn't news: only new calls get an email
+    for (const [date, day] of Object.entries(wk.days ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const calls = (day.c?.[me] ?? []).filter(c => !said.has(`${c[0]}|${c[3]}`));
+      for (const c of calls) said.add(`${c[0]}|${c[3]}`);
+      if (!calls.length) continue;
+      const t = day.t?.[me];
+      const verdict = c => {
+        const later = c[4] ?? [];
+        if (!later.length) return 'No later game yet';
+        const top = Math.max(...later);
+        return top > c[2] ? `<span class="ib-bad">A later game beat it (${num(top)})</span>` : `<span class="ib-good">Held up: later games ${later.map(num).join(', ')}</span>`;
+      };
+      add({
+        id: `clock|${season}|${w}|${date}`, from: 'coach', type: 'coach-lock', at: Date.parse(day.at) || morning(date), pids: calls.map(c => c[0]).slice(0, 1),
+        subject: `${dayName(date)} lock calls: ${calls.map(c => `${ibLast(c[1])} ${num(c[2])}`).join(', ')}`,
+        body: `<p>Morning. Here’s what I’d lock today (${esc(dayLong(date))}, week ${w}): each of these already holds a score his remaining games probably won’t beat.</p>
+          ${calls.map(c => pRow({ esc }, { photo: photo(c[0]), name: c[1], meta: meta(c[0]), href: cardHref(me, c[0]), right: `<b class="ib-v">${num(c[2])}</b>`, lines: [`Lock his ${dayName(c[3] ?? date)} score of ${num(c[2])}`, verdict(c)] })).join('')}
+          ${t ? `<p class="ib-odds">Where your week stood that morning: <b>${Math.round(t[0] * 100)}%</b> to win, <b>${Math.round(t[1] * 100)}%</b> to beat the median (projected median ${num(Math.round(t[2]))}), expected final ${num(Math.round(t[3]))}–${num(Math.round(t[4]))}.</p>` : ''}
+          ${link(withBack(`${mygmBase()}?tab=coach`), 'Open the Assistant Coach')}`,
+      });
+    }
+  }
+
+  // ===== Assistant Coach: live heads-up, a starter's final game beat his projection (My Desk's lock prompt) =====
+  const lockWeek = inSeason && !(Number(state.last_scored_leg) >= Number(state.week)) ? Number(state.week) : null;
+  if (lockWeek && roster) {
+    try {
+      const [proj, boxes, liveL, lgs] = await Promise.all([
+        get(`/projections/nba/${season}/${lockWeek}?season_type=regular`, []),
+        weekBoxes(season, lockWeek, scoring),
+        withTimeout(liveLocks(DATA), 9000).catch(() => null),
+        loadLgs().catch(() => null),
+      ]);
+      if (boxes && liveL && Number(liveL.week) === lockWeek) {
+        const locked = new Set(liveL.rows.filter(r => r.o === me).map(r => r.pid));
+        const byDate = {};
+        for (const x of proj ?? []) if (x?.player_id && x.date) (byDate[x.player_id] ??= {})[x.date] = bkFantasy(x.stats ?? {}, scoring);
+        for (const pid of roster.starters ?? []) {
+          if (!pid || pid === '0' || locked.has(pid)) continue;
+          const games = boxes.games[pid] ?? [];
+          const last = games.at(-1);
+          if (!last?.done || games.some(g => !g.done)) continue;
+          if (benchDates(lgs, season, pid, me, lockWeek).has(last.date)) continue;
+          const left = (boxes.sched[last.team] ?? []).filter(g => !g.done && g.date > last.date);
+          if (!left.length) continue;
+          const pj = Math.round((byDate[pid]?.[last.date] ?? 0) * 10) / 10;
+          if (!(pj > 0) || last.p < pj * (1 + DESK_LOCK.pct) || last.p - pj < DESK_LOCK.min) continue;
+          add({
+            id: `lockp|${season}|${lockWeek}|${pid}|${last.date}`, from: 'coach', type: 'coach-lock', at: Date.now(), live: true, pids: [pid],
+            subject: `Lock ${pname(pid)}? ${num(last.p)} on ${dayName(last.date)}, ${num(Math.round((last.p - pj) * 10) / 10)} over projection`,
+            body: `<p>${esc(pname(pid))} just finished with ${num(last.p)} (${esc(dayName(last.date))}${last.opp ? ` vs ${esc(last.opp)}` : ''}), ${Math.round((last.p / pj - 1) * 100)}% over the ${num(pj)} he was projected for. He has ${left.length} game${left.length === 1 ? '' : 's'} left this week (next ${esc(dayName(left[0].date))}).</p>
+              ${pRow({ esc }, { photo: photo(pid), name: pname(pid), meta: meta(pid), href: cardHref(me, pid), right: `<b class="ib-v">${num(last.p)}</b>` })}
+              <p>Worth a lock in Sleeper before his next tip. I’ll stop bringing it up once Sleeper shows him locked.</p>
+              <p class="ib-cta"><a href="https://sleeper.com/leagues/${esc(cur.leagueId)}" target="_blank" rel="noopener">Open Sleeper ↗</a></p>`,
+          });
+        }
+      }
+    } catch { notes.push('this week’s box scores (lock heads-ups)'); }
+  }
+
+  // ===== Assistant Coach: weekly taxi report (last 3 finished weeks) =====
+  const finished = [doneW, doneW - 1, doneW - 2].filter(w => w >= 1 && weekDates[w]);
+  if (roster && taxi.size && finished.length) {
+    try {
+      const logs = Object.fromEntries(await Promise.all([...taxi].map(async pid => [pid, await gameLog(DATA, pid, season).catch(() => [])])));
+      for (const w of finished) {
+        const end = weekDates[w].to;
+        let top = null;
+        const rows = [...taxi].map(pid => {
+          const played = (logs[pid] ?? []).filter(g => !g.dnp && g.date <= end); // newest first
+          const wk = played.filter(g => g.week === w || (g.date >= weekDates[w].from && g.date <= end));
+          for (const g of wk) if (!top || g.line.fp > top.g.line.fp) top = { pid, g };
+          const l5 = played.slice(0, 5), prev = played.slice(5, 15);
+          const avg = (list, k) => (list.length ? list.reduce((s, g) => s + (g.line[k] ?? 0), 0) / list.length : null);
+          return { pid, wk, l5fp: avg(l5, 'fp'), l5min: avg(l5, 'min'), prevMin: avg(prev, 'min'), n5: l5.length };
+        }).filter(r => r.n5).sort((a, b) => b.l5fp - a.l5fp);
+        if (!rows.length) continue;
+        const r1 = x => Math.round(x * 10) / 10;
+        const trend = r => (r.prevMin != null && r.l5min - r.prevMin >= 3 ? `<span class="ib-good">Minutes up: ${r1(r.l5min)} a game over his last 5, ${r1(r.prevMin)} before</span>` : r.prevMin != null && r.prevMin - r.l5min >= 3 ? `<span class="ib-bad">Minutes down: ${r1(r.l5min)} a game, ${r1(r.prevMin)} before</span>` : '');
+        const up = rows.filter(r => r.prevMin != null && r.l5min - r.prevMin >= 3);
+        add({
+          id: `taxi|${season}|${w}`, from: 'coach', type: 'coach-taxi', at: Math.min(weekEnd(w) + 3600e3, Date.now()), pids: top ? [top.pid] : [],
+          subject: top ? `Taxi report, week ${w}: ${pname(top.pid)} led with ${num(r1(top.g.line.fp))}` : `Taxi report, week ${w}: no taxi games`,
+          body: `<p>Your taxi squad after week ${w}${up.length ? `: ${up.length} getting more minutes` : ''}.</p>
+            ${top ? `<div class="ib-big gold"><b>${num(r1(top.g.line.fp))}</b><span>Top taxi score of the week<small>${esc(pname(top.pid))} · ${esc(dayName(top.g.date))} ${top.g.away ? '@' : 'vs'} ${esc(top.g.opp)} · ${top.g.line.pts} pts, ${top.g.line.reb} reb, ${top.g.line.ast} ast in ${Math.round(top.g.line.min)} min</small></span></div>` : '<p>None of your taxi players played this week.</p>'}
+            <h4>Last 5 games</h4>
+            ${rows.map(r => pRow({ esc }, { photo: photo(r.pid), name: pname(r.pid), meta: meta(r.pid), href: cardHref(me, r.pid), right: `<b class="ib-v">${num(r1(r.l5fp))}</b><small>FP/G</small>`,
+              lines: [`${r.wk.length ? `Week ${w}: ${r.wk.length} game${r.wk.length === 1 ? '' : 's'}, best ${num(r1(Math.max(...r.wk.map(g => g.line.fp))))}` : `No games in week ${w}`} · last ${r.n5}: ${r1(r.l5min)} min a game`, trend(r)] })).join('')}`,
+        });
+      }
+    } catch (err) { notes.push(`taxi game logs (${err.message})`); }
+  }
+
+  // ===== Assistant Coach: players in form (current week, kept once the week is over) =====
+  if (roster && week) {
+    try {
+      const form = await recentForm(DATA);
+      const r1 = x => Math.round(x * 10) / 10;
+      const list = (roster.players ?? []).filter(pid => !taxi.has(pid) && form[pid]).map(pid => {
+        const f = form[pid], dfp = f.recent.fpg - f.before.fpg, dmin = f.recent.min - f.before.min;
+        const hot = f.recent.fpg >= FORM.floor && dfp >= FORM.fp && f.recent.fpg >= f.before.fpg * (1 + FORM.pct);
+        const mins = f.recent.min >= FORM.floor && dmin >= FORM.min && f.recent.min >= f.before.min * (1 + FORM.pct);
+        return { pid, f, dfp, dmin, hot, mins };
+      }).filter(x => x.hot || x.mins).sort((a, b) => b.dfp - a.dfp);
+      if (list.length) {
+        add({
+          id: `form|${season}|${week}`, from: 'coach', type: 'coach-form', at: Math.min(weekStart(week) + 2 * 3600e3, Date.now()), keep: true, pids: [list[0].pid],
+          subject: `In form: ${list.slice(0, 3).map(x => ibLast(pname(x.pid))).join(', ')}${list.length > 3 ? ` +${list.length - 3}` : ''}`,
+          body: `<p>Who’s trending up on your roster. My rule: over his last ${FORM.games} games a player is <b>hot</b> at ${FORM.floor}+ FP/G and at least ${FORM.fp} FP/G (${Math.round(FORM.pct * 100)}%) above his season before them; <b>minutes up</b> = ${FORM.min}+ more minutes a game (${Math.round(FORM.pct * 100)}%).</p>
+            ${list.map(x => pRow({ esc }, { photo: photo(x.pid), name: pname(x.pid), meta: meta(x.pid), href: cardHref(me, x.pid), right: `<b class="ib-v">${num(x.f.recent.fpg)}</b><small>last ${x.f.recent.gp}</small>`,
+              lines: [[x.hot ? '<span class="ib-good">Hot</span>' : '', x.mins ? '<span class="ib-good">Minutes up</span>' : ''].filter(Boolean).join(' · '), `${num(x.f.recent.fpg)} FP/G vs ${num(x.f.before.fpg)} before (${x.dfp >= 0 ? '+' : ''}${num(r1(x.dfp))}) · ${num(x.f.recent.min)} min vs ${num(x.f.before.min)}`] })).join('')}`,
+        });
+      }
+    } catch { notes.push('recent box scores (players in form)'); }
+  }
+
+  // Keep "right now" emails once their week is over (this device).
+  const KEEP = `ib-keep-${me}`;
+  let kept = {};
+  try { kept = JSON.parse(localStorage.getItem(KEEP) ?? '{}') ?? {}; } catch { kept = {}; }
+  for (const m of msgs) if (m.keep) kept[m.id] = { ...m };
+  const ids = new Set(msgs.map(m => m.id));
+  for (const m of Object.values(kept)) if (!ids.has(m.id)) msgs.push(m);
+  const cut = Date.now() - 120 * 864e5;
+  try { localStorage.setItem(KEEP, JSON.stringify(Object.fromEntries(Object.entries(kept).filter(([, m]) => m.at > cut)))); } catch { /* full or blocked */ }
+  return { msgs, notes };
+}
+
 // ---------- Notes (My Desk sub-tab ?view=notes; owner, Nov 15 2026: "add a notes section ... design it to your taste", then
 // "make notes its own section like injury report") ----------
 // A sticky-note pad per team, synced with the account (gm-desk-notes-{owner} via 'gm-desk-'): { at, n: [{ id, t (text), c (made),
@@ -6413,7 +6818,7 @@ async function renderInjuries(body, params, me) {
         ${estChip(e, 'inj-est')}
         ${e?.note ? `<small class="inj-note">${esc(e.note)}</small>` : ''}</span>
       <span class="inj-side"><span class="inj-pill${injBad(p.injury) || e?.ofs ? ' bad' : ''}">${esc(p.injury)}</span>
-        <small>${p.tot.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games yet'}${dynOf(p.pid) != null ? ` · Dyn ${dynOf(p.pid)}` : ''}</small></span>
+        <small>${p.tot.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games yet'}</small></span>
     </a>`;
   };
   // Out for season first, then status (IR, Out, Doubtful, GTD, DTD), then the longest expected absence.
@@ -6547,7 +6952,7 @@ async function renderInjuries(body, params, me) {
         ${ev.k !== 'off' ? estChip(e ?? (st.r || st.o ? { ret: st.r, ofs: st.o, note: st.c } : null), 'inj-est') : ''}
         ${ev.k !== 'off' && (e?.note || st.c) ? `<small class="inj-note">${esc(e?.note || st.c)}</small>` : ''}</span>
       <span class="inj-side"><span class="inj-pill${ev.k === 'off' && !now ? ' ok' : injBad(now?.injury ?? statusOf(st)) || st.o ? ' bad' : ''}">${esc(now ? now.injury : ev.k === 'off' ? 'Healthy' : statusOf(st) ?? '—')}</span>
-        <small>${p?.tot?.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games yet'}${dynOf(ev.pid) != null ? ` · Dyn ${dynOf(ev.pid)}` : ''}</small></span>
+        <small>${p?.tot?.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games yet'}</small></span>
     </a>`;
   };
   const recentHtml = (mode, s) => {
@@ -11148,6 +11553,67 @@ async function renderRaces(body, params) {
           : `<p class="empty">Decided in the championship game${s.playoffStart ? ` (around week ${s.playoffStart + 2})` : ''}.</p>`)}
     </div>`;
   $('#cm-season', body)?.addEventListener('change', e => { location.hash = `#/commish?tab=races&season=${e.target.value}`; });
+  racesSend(body, { season, s, fo, key, totals, gbg, gfp, gm, poy, named, draftRace, finalsMvp, inPlayoffs, owner, groupOf });
+}
+
+// Award emails (Inbox test, owner Dec 9 2026: "controlled in the award races in Commish so that I have to manually send the
+// list"): a bar under each race card sends that list to every manager's inbox = Firestore mail/{season}-{award} (public read,
+// commish-only write; see firestore.rules). Season-total awards offer both lists: Sleeper's totals and game by game.
+async function racesSend(body, x) {
+  const { season, s, fo, key, totals, gbg, gfp, gm, poy, named, draftRace, finalsMvp, inPlayoffs, owner, groupOf } = x;
+  const plain = h => String(h ?? '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;/g, '’');
+  const pr = (r, byG) => ({ pid: r.pid, o: ownerAt(fo, r.pid, key) ?? '', n: r.name ?? DATA.players?.[r.pid]?.n ?? r.pid, sub: [owner(r.pid), r.pos].filter(Boolean).join(' · '), v: `${num(byG ? gfp(r) : r.fp)} FP` });
+  const both = (pool, n) => ({ sleeper: pool.slice(0, n).map(r => pr(r)), ...(gbg ? { gbg: [...pool].sort((a, b) => gfp(b) - gfp(a)).slice(0, n).map(r => pr(r, true)) } : {}) });
+  const afPool = totals.rows.filter(r => { const o = ownerAt(fo, r.pid, key); return o && inPlayoffs(o) !== false; });
+  const nRook = totals.rookies.filter((r, i, all) => i < 5 || (all[4] && r.fp === all[4].fp)).length;
+  const starsNamed = named?.awarded ? POSITION_GROUPS.flatMap(([g, label]) => named.teams[g].map(r => ({ pid: r.pid, o: r.o ?? '', n: r.name ?? DATA.players?.[r.pid]?.n ?? r.pid, sub: [label, r.o ? teamName(r.o, season) : 'Free agent'].join(' · '), v: `${num(r.fp)} FP` }))) : null;
+  const starsRace = byG => POSITION_GROUPS.flatMap(([g]) => { const pool = totals.rows.filter(r => groupOf(r.pos) === g); return (byG ? [...pool].sort((a, b) => gfp(b) - gfp(a)) : pool).slice(0, 5).map(r => pr(r, byG)); });
+  const L = {
+    gm: gm.winner ? { one: [gm.winner, ...gm.rows.filter(r => r !== gm.winner && inPlayoffs(r.o) !== false)].slice(0, 3).map(r => ({ o: r.o, n: teamName(r.o, season), sub: name(r.o), v: signedPts(r.total) })) } : {},
+    poy: poy.length ? { one: poy.slice(0, 3).map(r => ({ pid: r.pid, o: r.team, n: r.name ?? DATA.players?.[r.pid]?.n ?? r.pid, sub: `${teamName(r.team, season)} · ${r.weeks} weeks started`, v: `${num(r.pts)} locked` })) } : {},
+    mvp: totals.rows.length ? both(totals.rows, 3) : {},
+    roy: totals.rookies.length ? both(totals.rookies, 3) : {},
+    stars: starsNamed ? { one: starsNamed } : totals.rows.length && Number(season) >= Number(ALL_STARS_FROM) ? { sleeper: starsRace(false), ...(gbg ? { gbg: starsRace(true) } : {}) } : {},
+    fantasy: afPool.length ? both(afPool, 10) : {},
+    rookies: totals.rookies.length ? both(totals.rookies, nRook) : {},
+    draft: draftRace?.rows?.length && !draftRace.none ? { one: draftRace.rows.slice(0, 3).map(r => ({ o: r.owner, n: teamName(r.owner, season), sub: `${name(r.owner)} · best pick ${playerName(r.best.pid)}`, v: r.grade })) } : {},
+    steal: draftRace?.steals?.length ? { one: draftRace.steals.slice(0, 3).map(p => ({ pid: p.pid, o: p.o, n: playerName(p.pid), sub: `${plain(pickLabel(p))} · ${name(p.o)}`, v: plain(perGame(pickDiff(p))) })) } : {},
+    finals: finalsMvp ? { one: [{ pid: finalsMvp.pid, o: s.champion, n: playerName(finalsMvp.pid), sub: `${teamName(s.champion, season)} · title game`, v: `${num(finalsMvp.pts)} locked` }] } : {},
+  };
+  const ORDER = ['gm', 'poy', 'mvp', 'roy', 'stars', 'fantasy', 'rookies', 'draft', 'steal', 'finals'];
+  const BL = { sleeper: 'Sleeper totals list', gbg: 'game-by-game list', one: 'this list' };
+  let sent = [];
+  try { sent = await loadMail(); } catch { /* shown as unknown */ }
+  if (!inOffice()) return;
+  const status = a => {
+    const m = sent.filter(x => x.id === `${season}-${a}`).sort((p, q) => q.t - p.t)[0];
+    return m ? `Sent ${new Date(m.t).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${AWARD_BASIS[m.basis] ? ` (${AWARD_BASIS[m.basis]})` : ''}: ${m.list.slice(0, 3).map(r => esc(r.n)).join(', ')}${m.list.length > 3 ? '…' : ''}` : 'Not sent to inboxes yet';
+  };
+  body.querySelectorAll('.cm-races > section.card').forEach((sec, i) => {
+    const a = ORDER[i], lists = L[a] ?? {};
+    const bases = Object.keys(lists).filter(b => lists[b]?.length);
+    sec.insertAdjacentHTML('beforeend', `<div class="cm-send" data-award="${a}">
+      <span class="cm-send-st">${icon('ticket')}<span>${status(a)}</span></span>
+      ${bases.length ? bases.map(b => `<button type="button" class="cm-send-btn" data-send="${a}" data-basis="${b}">Send ${BL[b]} to inboxes</button>`).join('') : '<small>Nothing to send yet.</small>'}</div>`);
+  });
+  body.onclick = async e => {
+    const b = e.target.closest('[data-send]');
+    if (!b) return;
+    const a = b.dataset.send, basis = b.dataset.basis, list = L[a]?.[basis] ?? [];
+    const title = AWARD_MAIL[a]?.[0] ?? a;
+    if (!list.length || !confirm(`Send the ${season} ${title} (${BL[basis]}: ${list.slice(0, 3).map(r => r.n).join(', ')}${list.length > 3 ? ` + ${list.length - 3} more` : ''}) to every manager’s inbox?${sent.some(m => m.id === `${season}-${a}`) ? '\n\nThis replaces the one already sent (it shows as a new email).' : ''}`)) return;
+    b.disabled = true;
+    try {
+      const fb = await (await import('./sync.js')).firebase();
+      if (!fb.auth.currentUser) throw new Error('Sign in with Google (your commish account) first: sidebar or office header.');
+      await fb.setDoc(fb.doc(fb.db, 'mail', `${season}-${a}`), { k: 'award', s: String(season), a, title, basis, j: JSON.stringify(list), t: fb.serverTimestamp() });
+      sent = await loadMail().catch(() => sent);
+      $(`.cm-send[data-award="${a}"] .cm-send-st span`, body).innerHTML = status(a);
+    } catch (err) {
+      alert(/permission/i.test(err.message) ? 'Firestore said no: re-publish the rules (League office → Props → Copy rules → Firebase → Publish), signed in as the commish.' : err.message);
+    }
+    b.disabled = false;
+  };
 }
 
 // ---- Early hype: upcoming weeks' Matchup Hype before it's revealed ----

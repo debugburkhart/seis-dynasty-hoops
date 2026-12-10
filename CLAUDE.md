@@ -1520,6 +1520,29 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   Block count = navy/gold badge), season chips (.bk-seasons) = quiet pills (open = navy + gold), card titles in the display face
   (the team card's title white uppercase). !important on the .st-tabs overrides: dark mode's html.dark copy outranks them.
   Checked 402 dark + 1440.
+- INBOX (owner, Dec 9 2026, "redesign the MyDesk page in MyGM to an Inbox. Make changes to MyGM+ first as a test"; Football
+  Manager's inbox as the model): in MyGM+ ONLY (isMyGMPlus()) the Desk tab's first sub-tab is "Inbox" (renderDesk -> inboxMessages
+  in app.js -> renderInbox in `assets/inbox.js`, in the import map; .ib-* + .cm-send at the end of styles.css; theme.js KEEP .ib-band /
+  .ib-crest / .ib-big). MyGM keeps My Desk. Layout: navy folder rail (Inbox / Favorites / Archive, contacts, Email subscriptions) |
+  list grouped by day (headshot + contact crest, unread dot) | reader with a letterhead band in the contact's color (Team Doctor
+  crimson, League Office navy + gold, Assistant Coach green), Favorite / Archive / Mark unread; 761-1099px folders across the top +
+  contact chips; phones = list, tap = full-width email with a back button. State gm-inbox-{owner} { first, s: { id: { r, a, f, t } } }
+  + subscriptions gm-inbox-subs-{owner} { type: false } ('gm-inbox-' in SYNCED); emails older than 2 days before the first visit
+  start read. Messages are BUILT EACH VISIT from site data (nothing is sent): Team Doctor = one email per injury-log event of a
+  rostered player (data/injury-log.json last 30 days + live injuryDiff; every Sleeper + ESPN field, ESPN report quoted) + the
+  week's injury brief (you + opponent); League Office = this season's record events (personal of this team + every league one),
+  Weekly Props (one per built week), Wager Weeks (week on, who paid, parlay result), award winners = Firestore mail/{season}-{award}
+  { k, s, a, title, basis (sleeper | gbg | one), j (JSON list [{ pid, o, n, sub, v }]), t }, read by REST; Assistant Coach = each
+  morning's NEW lock calls (coach-log c, a call repeated next morning isn't re-sent) + odds, a live heads-up when a starter's final
+  game beat projection by DESK_LOCK, weekly taxi report (last 3 finished weeks: top taxi score always, last-5 FP/G + minutes vs
+  the 10 games before, from gameLog), players in form (recentForm + FORM: Hot / Minutes up). "Right now" emails (brief, form) are
+  kept per device in localStorage ib-keep-{owner} once their week passes. Live emails (no time of their own) show when first seen.
+  AWARD SENDING: Commish -> Award races, a bar under every card (racesSend): "Send Sleeper totals list" / "Send game-by-game list"
+  (MVP, ROY, All-Stars race, All-Fantasy, All-Rookie) or "Send this list"; confirm, then writes mail/{season}-{award} (resend =
+  replaces, shows as a new email). firestore.rules match /mail: public read, commish-only write -> NEEDS the rules re-published.
+  Checked Dec 9 2026 (Parma, real data files): ~194 emails, folders / favorite / archive / subscriptions, 320 / 375 dark / 1280 /
+  1440, a stubbed award doc. NOT tested: a real send (needs the commish sign-in + published rules).
+  Same day (owner): the Injury Report no longer shows "Dyn N" on rows (still sorts by it as a tiebreak).
 - NAV ORDER + TROPHY ROOM IN MY DESK (owner, Nov 14 2026): MYGM_TABS = Stats (advanced), Rosters, Desk (center), Depth, Coach; the
   Trophy Room tab is gone from the nav and lives in My Desk as a third sub-tab (My Desk / Injury Report / Trophy Room,
   ?tab=desk&view=trophies; renderDesk calls renderTrophyRoom(div, params, { inDesk: true }) = no second team picker; its "here"

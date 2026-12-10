@@ -49,6 +49,7 @@ export const SYNCED = [
   'gm-dvp-', // Defense vs Position: view (opts), sort, fantasy team
   'gm-adv-', // Advanced Stats: view, window, pool, chart choices, NBA teams
   'gm-dc-', // Depth Chart: view, NBA team, Hide taxi, categories (gm-dc-cats), order / designations / lineup slots per team
+  'gm-inbox-', // Inbox (MyGM+ test): gm-inbox-{owner} read / archived / favorite state, gm-inbox-subs-{owner} subscriptions
   'gm-desk-', // My Desk (MyGM): acknowledged items gm-desk-ack = { itemId: { s, t, d } }
   'gm-ct-', // Contracts: day-one lengths (gm-ct-init-{owner}), offseason plans (gm-ct-plan-{owner}), price guesses, view, team
 ];
