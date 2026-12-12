@@ -1,0 +1,78 @@
+{
+ "date": "2026-12-12",
+ "season": "2026",
+ "standings": [
+  {
+   "rank": 1,
+   "owner": "1035744206368657408",
+   "team": "Larry Bird’s Bush",
+   "w": 13,
+   "l": 1,
+   "t": 0,
+   "pf": 2703
+  },
+  {
+   "rank": 2,
+   "owner": "1035995054579617792",
+   "team": "My D Rose",
+   "w": 11,
+   "l": 3,
+   "t": 0,
+   "pf": 2687
+  },
+  {
+   "rank": 3,
+   "owner": "986665284570279936",
+   "team": "Terance Mann Crowbars",
+   "w": 10,
+   "l": 4,
+   "t": 0,
+   "pf": 2749
+  },
+  {
+   "rank": 4,
+   "owner": "1036083466980458496",
+   "team": "Victor Oladeepthroats",
+   "w": 10,
+   "l": 4,
+   "t": 0,
+   "pf": 2697
+  },
+  {
+   "rank": 5,
+   "owner": "1035475215997906944",
+   "team": "Parma John Wall",
+   "w": 6,
+   "l": 8,
+   "t": 0,
+   "pf": 2543
+  },
+  {
+   "rank": 6,
+   "owner": "866760756052537344",
+   "team": " Murray’s Meat Market",
+   "w": 5,
+   "l": 9,
+   "t": 0,
+   "pf": 2462
+  },
+  {
+   "rank": 7,
+   "owner": "1035999704737259520",
+   "team": "LeBron’s Hairline Heroes",
+   "w": 1,
+   "l": 13,
+   "t": 0,
+   "pf": 2233
+  },
+  {
+   "rank": 8,
+   "owner": "1038192436067016704",
+   "team": "The Bronny Bunch",
+   "w": 0,
+   "l": 14,
+   "t": 0,
+   "pf": 2018
+  }
+ ]
+}
