@@ -5967,7 +5967,7 @@ async function renderDesk(body, params) {
   const view = ['injuries', 'notes', 'trophies'].includes(params.get('view')) ? params.get('view') : 'desk';
   const teamQ = route().page === 'mygmplus' && params.get('team') ? { team: me } : {};
   const deskHash = `${mygmBase()}?${new URLSearchParams({ tab: 'desk', ...teamQ })}`;
-  const inbox = isMyGMPlus(); // MyGM+ test (owner, Dec 9 2026): the desk is an Inbox there
+  const inbox = true; // Inbox on MyGM + MyGM+ (owner, Dec 21 2026: pushed from MyGM+ to MyGM; it was MyGM+ only since Dec 9)
   const back = { ret: deskHash, retl: inbox ? 'Back to Inbox' : 'Back to My Desk' };
   const withBack = hash => `${hash}${hash.includes('?') ? '&' : '?'}${new URLSearchParams(back)}`;
   const deskViewHash = id => `${mygmBase()}?${new URLSearchParams({ tab: 'desk', ...(id !== 'desk' ? { view: id } : {}), ...teamQ })}`;
@@ -6311,7 +6311,7 @@ async function loadMail() {
 }
 const ibHash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
 const ibLast = n => String(n ?? '').split(' ').filter(x => !/^(Jr\.?|Sr\.?|II|III|IV)$/.test(x)).at(-1) ?? '';
-const ibStrip = html => String(html ?? '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
+const ibStrip = html => String(html ?? '').replace(/<[^>]+>/g, '').replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&#?[a-z0-9]+;/g, ' ').replace(/\s+/g, ' ').trim();
 
 // Award emails (owner: "fluff text is already handled"): what the League Office says for each award.
 const AWARD_MAIL = {

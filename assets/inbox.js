@@ -7,6 +7,8 @@
 //   gm-inbox-subs-{owner} = { type: false } (unsubscribed email types; everything is on by default)
 // Both via gmSave, synced per Google account through the 'gm-inbox-' prefix in sync.js.
 // Messages older than BACKLOG_DAYS before the first visit start out read, so a new inbox isn't a wall of bold.
+// Emails older than ARCHIVE_DAYS archive themselves (owner, Dec 9 2026) unless 'Move to inbox' was used (a: 0).
+// Search (IB.q) looks through the open folder: subject, preview, email text, contact name; accents ignored.
 // A message: { id, from ('doc' | 'office' | 'coach'), type (INBOX_TYPES), at (ms), subject, preview, body (html), pids,
 // live (true = built from data that has no time of its own: shown at the moment this browser first saw it) }.
 
@@ -30,11 +32,13 @@ export const INBOX_TYPES = [
   ['coach-form', 'coach', 'Players in form', 'Weekly: your players running hot or getting more minutes over their last 3 games.'],
 ];
 export const BACKLOG_DAYS = 2;
+export const ARCHIVE_DAYS = 21;
 const TYPE = Object.fromEntries(INBOX_TYPES.map(t => [t[0], t]));
 const FOLDERS = [['inbox', 'Inbox'], ['fav', 'Favorites'], ['archive', 'Archive']];
 
 // UI memory for the visit (folder, contact filter, open message, phone reader open).
-const IB = { folder: 'inbox', from: 'all', sel: null, reading: false, page: 'mail' };
+const IB = { folder: 'inbox', from: 'all', sel: null, reading: false, page: 'mail', q: '' };
+const fold = x => String(x ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 // A player row for message bodies: { photo, name, meta, right, lines: [html], href }. Lines are already escaped html.
 export function pRow(h, x) {
@@ -87,14 +91,17 @@ export function renderInbox(host, msgs, h) {
   if (fresh) save();
   const subs = () => h.gmLoad(SUBK, {}) ?? {};
   const isRead = m => st.s[m.id]?.r ?? (m.at < st.first - BACKLOG_DAYS * 864e5);
-  const isArch = m => !!st.s[m.id]?.a;
+  const oldAt = now - ARCHIVE_DAYS * 864e5;
+  const isArch = m => { const a = st.s[m.id]?.a; return a === 1 || (a !== 0 && m.at < oldAt); };
   const isFav = m => !!st.s[m.id]?.f;
   const set = (m, patch) => { st.s[m.id] = { ...(st.s[m.id] ?? {}), ...patch }; save(); };
 
   msgs.sort((a, b) => b.at - a.at);
   const on = () => { const sb = subs(); return msgs.filter(m => sb[m.type] !== false); };
   const inFolder = (m, f) => (f === 'fav' ? isFav(m) : f === 'archive' ? isArch(m) : !isArch(m));
-  const listed = () => on().filter(m => inFolder(m, IB.folder) && (IB.from === 'all' || m.from === IB.from));
+  const text = m => (m._q ??= fold(`${m.subject} ${m.preview ?? ''} ${CONTACTS[m.from]?.name ?? ''} ${String(m.body ?? '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'")}`));
+  const matches = m => { const q = fold(IB.q).trim(); return !q || q.split(/\s+/).every(w => text(m).includes(w)); };
+  const listed = () => on().filter(m => inFolder(m, IB.folder) && (IB.from === 'all' || m.from === IB.from) && matches(m));
 
   const draw = () => {
     const live = on();
@@ -109,7 +116,7 @@ export function renderInbox(host, msgs, h) {
 
     const rail = `<nav class="ib-rail" aria-label="Mail folders">
       <div class="ib-me"><b>${h.esc(h.team)}</b><small>Inbox</small></div>
-      ${FOLDERS.map(([id, l]) => `<button type="button" class="ib-f${IB.page === 'mail' && IB.folder === id ? ' on' : ''}" data-folder="${id}"><span>${l}</span>${id === 'inbox' && unread(id) ? `<b>${unread(id)}</b>` : `<i>${total(id)}</i>`}</button>`).join('')}
+      ${FOLDERS.map(([id, l]) => `<button type="button" class="ib-f${IB.page === 'mail' && IB.folder === id ? ' on' : ''}" data-folder="${id}"><span>${l}</span>${id === 'inbox' && unread(id) ? `<b>${unread(id)}</b>` : id === 'archive' ? '' : `<i>${total(id)}</i>`}</button>`).join('')}
       <div class="ib-rail-h">Contacts</div>
       ${Object.entries(CONTACTS).map(([id, c]) => {
         const n = live.filter(m => m.from === id && inFolder(m, IB.folder) && !isRead(m)).length;
@@ -143,8 +150,9 @@ export function renderInbox(host, msgs, h) {
     const fname = FOLDERS.find(f => f[0] === IB.folder)[1];
     const listHtml = `<section class="ib-list" aria-label="${fname}">
       <header class="ib-lh"><h2>${IB.from === 'all' ? fname : CONTACTS[IB.from].name}</h2>
-        <span class="ib-lh-n">${list.length} email${list.length === 1 ? '' : 's'}${list.some(m => !isRead(m)) ? ` · ${list.filter(m => !isRead(m)).length} unread` : ''}</span>
-        ${list.some(m => !isRead(m)) ? '<button type="button" class="ib-allread" data-allread>Mark all read</button>' : ''}</header>
+        <span class="ib-lh-n">${IB.q.trim() ? `${list.length} match${list.length === 1 ? '' : 'es'}` : IB.folder === 'archive' ? `Emails archive themselves after ${ARCHIVE_DAYS / 7} weeks` : `${list.length} email${list.length === 1 ? '' : 's'}`}${list.some(m => !isRead(m)) ? ` · ${list.filter(m => !isRead(m)).length} unread` : ''}</span>
+        ${list.some(m => !isRead(m)) ? '<button type="button" class="ib-allread" data-allread>Mark all read</button>' : ''}
+        <form class="ib-search" role="search" onsubmit="return false"><input type="search" id="ib-q" value="${h.esc(IB.q)}" placeholder="Search ${fname.toLowerCase()}" aria-label="Search ${fname.toLowerCase()}" autocomplete="off" enterkeyhint="search">${IB.q ? '<button type="button" class="ib-qx" data-qclear aria-label="Clear search">×</button>' : ''}</form></header>
       <div class="ib-chips">${['all', ...Object.keys(CONTACTS)].map(id => `<button type="button" class="ib-chip${IB.from === id ? ' on' : ''}" data-from="${id}">${id === 'all' ? 'Everyone' : CONTACTS[id].name}</button>`).join('')}</div>
       ${list.length ? groups.map(g => `<div class="ib-day">${g.label}</div>${g.items.map(m => `
         <button type="button" class="ib-row${m.id === IB.sel ? ' on' : ''}${isRead(m) ? '' : ' new'}" data-open="${h.esc(m.id)}">
@@ -153,7 +161,7 @@ export function renderInbox(host, msgs, h) {
             <span class="ib-subj">${isFav(m) ? '<i class="ib-star" aria-label="Favorite">★</i>' : ''}${h.esc(m.subject)}</span>
             <span class="ib-prev">${h.esc(m.preview ?? '')}</span></span>
         </button>`).join('')}`).join('')
-      : `<p class="ib-empty">${IB.folder === 'archive' ? 'Nothing archived. Archive an email to clear it from your inbox without losing it.' : IB.folder === 'fav' ? 'No favorites yet. Star an email to keep it here.' : 'Nothing here yet. Your contacts write when there’s news about your team.'}</p>`}
+      : `<p class="ib-empty">${IB.q.trim() ? `No emails in ${fname} match “${h.esc(IB.q.trim())}”. Try another word or another folder.` : IB.folder === 'archive' ? `Nothing archived. Emails older than ${ARCHIVE_DAYS / 7} weeks land here on their own, and you can archive any email yourself.` : IB.folder === 'fav' ? 'No favorites yet. Star an email to keep it here.' : 'Nothing here yet. Your contacts write when there’s news about your team.'}</p>`}
     </section>`;
 
     const reader = sel ? `<article class="ib-read ${CONTACTS[sel.from].cls}" aria-label="Email">
@@ -200,9 +208,19 @@ export function renderInbox(host, msgs, h) {
       IB.reading = false;
     }
     else if ('unread' in d && sel) { set(sel, { r: 0 }); IB.reading = false; }
+    else if ('qclear' in d) { IB.q = ''; IB.sel = null; draw(); host.querySelector('#ib-q')?.focus(); return; }
     else if ('allread' in d) { for (const m of listed()) st.s[m.id] = { ...(st.s[m.id] ?? {}), r: 1 }; save(); }
     else return;
     draw();
+  };
+  // Search redraws as you type; the box keeps focus and the caret.
+  host.oninput = e => {
+    if (e.target.id !== 'ib-q') return;
+    IB.q = e.target.value; IB.sel = null; IB.reading = false;
+    const pos = e.target.selectionStart;
+    draw();
+    const box = host.querySelector('#ib-q');
+    if (box) { box.focus(); try { box.setSelectionRange(pos, pos); } catch { /* some browsers refuse on type=search */ } }
   };
   host.onchange = e => {
     const box = e.target.closest('[data-sub]');
