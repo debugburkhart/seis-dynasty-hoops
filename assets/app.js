@@ -4,7 +4,7 @@ import { PARTS, PRESEASON_PARTS, powerRankings, powerSeasons, preseasonRankings,
 import { LEGACY, comparisons, finishes, legacy, legacyLabel, standings } from './standings.js';
 import { frontOffice } from './frontoffice.js';
 import { HYPE_PARTS, hypeSlate, isRivalry, moments, seasonSeries, seasonWeeks, seriesBefore, standingsBefore, trophyHistory, trophyImg, trophyOf, weekPairs } from './hype.js';
-import { COMMISH, LOPSIDED, REPEAT_TRADES, activity, checkPasscode, checkTester, TESTER_SHA256, get, lineupIssues, loadTradedPicks, loadWaivers, loadWeek, matchupForm, pickLedger, playoffPicture, seasonTotals, setRosterPatch, taxiCheck, teamRoster, tradeFlags, waiverWire, weeklyRecap } from './commish.js';
+import { COMMISH, LOPSIDED, REPEAT_TRADES, activity, checkPasscode, checkTester, TESTER_SHA256, get, lineupIssues, loadTradedPicks, loadWaivers, loadWeek, matchupForm, pickLedger, playoffPicture, seasonTotals, setPlayersPatch, setRosterPatch, taxiCheck, teamRoster, tradeFlags, waiverWire, weeklyRecap } from './commish.js';
 import { LOCK_CAL, mergeMarks, bestFit, fits as slotFits, bestLineup, gameCoach, gameFactor, injuryNews, loadBoxes, loadSlate, lockCoach, lockedPoints, setMatchups, startingPipeline, tipTime, valueNow } from './gm.js';
 import { loadMatchups } from './matchup.js';
 import { PROSPECT_LIST, PROSPECT_MAX_AGE, SEASON_WEIGHTS, dynastyValues, loadDynasty, prospectRanking, taxiLeft } from './dynasty.js';
@@ -4373,7 +4373,7 @@ async function renderBreakdown(body, params) {
   BK_LIVE = season === 'career' || season === cur.season ? await liveLocks(DATA) : null;
   const DL = withLiveWeeks(DATA, BK_LIVE);
   lgsData = withLockLgs(withLiveLgs(lgsData, BK_LIVE), DL); // + a lock is a start (Lk% never over 100%)
-  BK.espn = espnOut ?? {}; // ESPN injury estimates (return date, out for season) by pid
+  BK.espn = TS_HEAL ? {} : espnOut ?? {}; // (sandbox Heal everyone: no ESPN injuries) ESPN injury estimates (return date, out for season) by pid
   // Depth Chart designations per player (BK.dsg, see BK_DSG): every team in this list, cached by teamDesigs / loadSharedS9.
   {
     const owners = [...new Set(bk.players.map(p => p.owner).filter(Boolean))];
@@ -10964,7 +10964,21 @@ function renderEvaluator(box, { season, me, f, v, store = null, onConfirm = null
 const TS_KEY = 'ts-sim';
 const tsLoad = () => { try { return JSON.parse(sessionStorage.getItem(TS_KEY)) ?? {}; } catch { return {}; } };
 const tsSave = st => { try { sessionStorage.setItem(TS_KEY, JSON.stringify(st)); } catch { /* blocked: this visit only */ } };
-function tradeRosterPatch(leagueId, legs) {
+// HEAL EVERYONE (owner, Dec 28 2026: "a button ... that magically heals all players so I can get a better sense of what a
+// starting 9 looks like ... make it a toggle"): TS_HEAL on = Sleeper's player list comes back with every injury cleared
+// (healPlayers, setPlayersPatch), ESPN's injury list is ignored (renderBreakdown) and every IR spot is emptied onto the bench
+// (tradeRosterPatch heal), so the automatic Starting 9 is picked from a fully healthy roster, before AND after the trade.
+// Saved in sessionStorage ts-sim.heal (this tab); leaving the page turns it off for everything else.
+let TS_HEAL = false;
+const HEALED = new WeakMap();
+function healPlayers(all) {
+  if (HEALED.has(all)) return HEALED.get(all);
+  const out = { ...all };
+  for (const [pid, p] of Object.entries(all)) if (p && (p.injury_status || p.injury_body_part)) out[pid] = { ...p, injury_status: null, injury_body_part: null, injury_notes: null, injury_start_date: null };
+  HEALED.set(all, out);
+  return out;
+}
+function tradeRosterPatch(leagueId, legs, { heal = false } = {}) {
   const moves = legs.filter(l => !String(l.id).startsWith('pick-'));
   return (path, data) => {
     if (!path.includes(`/league/${leagueId}/`)) return data;
@@ -10982,6 +10996,7 @@ function tradeRosterPatch(leagueId, legs) {
       if (taxi) b.taxi.push(pid);
       if (ir) b.reserve.push(pid);
     }
+    if (heal) for (const r of rs) r.reserve = [];
     return rs;
   };
 }
@@ -11012,6 +11027,8 @@ async function renderTradeSim(main, params) {
   const cur = DATA.seasons.at(-1);
   const sim = tsLoad();
   const trade = sim.trade?.legs?.length ? sim.trade : null;
+  TS_HEAL = Boolean(sim.heal);
+  setPlayersPatch(TS_HEAL ? healPlayers : null);
   const wanted = params.get('tab');
   const step = trade && wanted ? (wanted === 'advanced' ? 'advanced' : 'rosters') : 'trade';
   const rosterOf = Object.fromEntries(cur.teams.map(t => [String(t.rosterId), t.owner]));
@@ -11038,14 +11055,22 @@ async function renderTradeSim(main, params) {
           <a href="#/tradesim" class="${step === 'trade' ? 'on' : ''}"><i>1</i>Build the trade</a>
           ${trade ? `<a href="#/tradesim?${new URLSearchParams({ tab: 'rosters', team: params.get('team') || trade.teams[0] })}" class="${step !== 'trade' ? 'on' : ''}"><i>2</i>Rosters after the trade</a>` : '<span class="ts-off"><i>2</i>Rosters after the trade</span>'}
         </nav>
+        ${trade && step !== 'trade' ? `<button type="button" class="ts-heal${TS_HEAL ? ' on' : ''}" aria-pressed="${TS_HEAL}" title="Clear every injury and IR spot in this sandbox, so the Starting 9 and the rosters show every team at full health"><span class="ts-heal-ic" aria-hidden="true">✚</span><span class="ts-heal-tx"><b>Heal everyone</b><small>${TS_HEAL ? 'On: every player healthy, IR emptied onto the bench' : 'Off: real injuries and IR'}</small></span><i class="ts-sw" aria-hidden="true"></i></button>` : ''}
         ${trade ? `<p class="ts-deal">${step === 'trade' ? 'Confirmed: ' : ''}${summary}${step !== 'trade' ? ' · <a href="#/tradesim">Edit the trade</a>' : ''}</p>` : ''}
       </section>
       <div id="cm-body" class="tf-body"><div class="loading">Pulling the latest from Sleeper…</div></div>
     </div>`;
   const body = $('#cm-body', main);
+  $('.ts-heal', main)?.addEventListener('click', () => {
+    tsSave({ ...tsLoad(), heal: !TS_HEAL });
+    const y = window.scrollY;
+    renderTradeSim(main, route().params).then(() => window.scrollTo(0, y));
+  });
   if (step === 'trade') {
     // Step 1: the real rosters (no patch), the evaluator with the sandbox's own draft.
     setRosterPatch(null);
+    setPlayersPatch(null);
+    TS_HEAL = false;
     TRADE_SIM = null;
     const { season, me, f, v } = await gmDynasty(params);
     if (route().page !== 'tradesim') return;
@@ -11062,13 +11087,13 @@ async function renderTradeSim(main, params) {
   }
   // Step 2: Starting 9 before (automatic, real rosters) and after (automatic, traded rosters) for the teams in the trade.
   const teams = new Set(trade.teams);
-  const key = JSON.stringify(trade.legs);
-  setRosterPatch(null);
+  const key = `${TS_HEAL ? 'heal|' : ''}${JSON.stringify(trade.legs)}`;
+  setRosterPatch(TS_HEAL ? tradeRosterPatch(cur.leagueId, [], { heal: true }) : null);
   TRADE_SIM = { teams, key: `pre|${key}` };
   const s9 = d => new Set(Object.entries(d ?? {}).filter(([, k]) => k === 'start').map(([pid]) => pid));
   const before = Object.fromEntries(await Promise.all(trade.teams.map(async o => [o, s9(await teamDesigs(o).catch(() => ({})))])));
   TRADE_SIM = { teams, key: `post|${key}` };
-  setRosterPatch(tradeRosterPatch(cur.leagueId, trade.legs));
+  setRosterPatch(tradeRosterPatch(cur.leagueId, trade.legs, { heal: TS_HEAL }));
   const after = Object.fromEntries(await Promise.all(trade.teams.map(async o => [o, s9(await teamDesigs(o).catch(() => ({})))])));
   const rosters = await get(`/v1/league/${cur.leagueId}/rosters`, []);
   if (route().page !== 'tradesim') return;
@@ -11088,6 +11113,7 @@ async function renderTradeSim(main, params) {
   }).join('');
   body.innerHTML = `
     ${betaCard('The trade, done', `<div class="ts-teams">${cards}</div>
+      ${TS_HEAL ? '<p class="ts-healnote">✚ Heal everyone is on: injuries and IR spots are ignored, before and after the trade.</p>' : ''}
       <p class="desk-fine">Starting 9 = the automatic one, worked out again on each team’s new roster (green = moves into it, red = drops out); the teams’ own saved depth charts are set aside here. Players keep their spot: taxi players go to the new team’s taxi, IR to IR, everyone else to the bench. Picks change hands but don’t show on Rosters. Pick any team below to see its roster.</p>`, { cls: 'ts-sum' })}
     <div id="ts-ros"></div>`;
   const box = $('#ts-ros', body);
@@ -14449,7 +14475,7 @@ function render() {
   clearInterval(HYPE_TIMER);
   // Leaving the section locks it again, except for a trip that carries a way back into it (2K Transactions links).
   // Rosters after trade sandbox: leaving its page drops the traded rosters + every setting changed inside it.
-  if (page !== 'tradesim' && (GM_SANDBOX || TRADE_SIM)) { GM_SANDBOX = null; TRADE_SIM = null; setRosterPatch(null); }
+  if (page !== 'tradesim' && (GM_SANDBOX || TRADE_SIM || TS_HEAL)) { GM_SANDBOX = null; TRADE_SIM = null; TS_HEAL = false; setRosterPatch(null); setPlayersPatch(null); }
   if (page !== 'commish' && page !== 'mygm' && page !== 'mygmplus' && page !== 'tradesim' && !/^#\/(commish|mygm|tradesim)/.test(params.get('ret') ?? '')) { COMMISH_OPEN = false; cmFlag(false); } // My Desk links carry a way back into MyGM / MyGM+
   $('#dk-tip')?.classList.remove('on');
   renderSidebar(page);

@@ -43,7 +43,15 @@ const CACHE = {};
 // Sleeper answer stays in the cache untouched, so leaving the sandbox (setRosterPatch(null)) shows the real rosters again.
 let ROSTER_PATCH = null;
 export const setRosterPatch = fn => { ROSTER_PATCH = fn; };
-const patched = (path, data) => (ROSTER_PATCH && /^\/v1\/league\/[^/?]+\/rosters$/.test(path) && Array.isArray(data) ? ROSTER_PATCH(path, data) : data);
+// HEAL EVERYONE (owner, Dec 28 2026, same sandbox): setPlayersPatch(fn) does the same for Sleeper's player list
+// (/v1/players/nba), so the sandbox can show every player healthy. Off = null.
+let PLAYERS_PATCH = null;
+export const setPlayersPatch = fn => { PLAYERS_PATCH = fn; };
+const patched = (path, data) => {
+  if (ROSTER_PATCH && /^\/v1\/league\/[^/?]+\/rosters$/.test(path) && Array.isArray(data)) return ROSTER_PATCH(path, data);
+  if (PLAYERS_PATCH && path === '/v1/players/nba' && data && typeof data === 'object') return PLAYERS_PATCH(data);
+  return data;
+};
 
 export async function get(path, fallback) {
   const hit = CACHE[path];

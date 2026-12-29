@@ -7902,6 +7902,23 @@ a.ib-p:hover { border-color: var(--navy-600); }
 .ts-p.out { background: #fbe6e4; color: #a3261d; text-decoration: line-through; }
 .ts-over { color: #a3261d; }
 .ev-confirm { margin-left: auto; }
+/* Heal everyone toggle (sandbox only) */
+.ts-heal { display: inline-flex; align-items: center; gap: 10px; margin: 12px 0 0; padding: 7px 10px 7px 7px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .06); color: #fff; font: inherit; text-align: left; cursor: pointer; max-width: 100%; }
+.ts-heal:hover { background: rgba(255, 255, 255, .11); }
+.ts-heal:focus-visible { outline: 2px solid #e8b84a; outline-offset: 2px; }
+.ts-heal-ic { display: grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #c9d3e3; font-size: 17px; line-height: 1; transition: background .2s, color .2s; }
+.ts-heal-tx { display: flex; flex-direction: column; min-width: 0; }
+.ts-heal-tx b { font: 800 13px/1.2 var(--display); letter-spacing: .04em; text-transform: uppercase; }
+.ts-heal-tx small { font-size: 11.5px; color: #b9c5d8; line-height: 1.3; }
+.ts-sw { position: relative; flex: 0 0 38px; width: 38px; height: 22px; margin-left: 4px; border-radius: 99px; background: rgba(255, 255, 255, .22); transition: background .2s; }
+.ts-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.ts-heal.on { border-color: #3fbf73; background: rgba(63, 191, 115, .14); }
+.ts-heal.on .ts-heal-ic { background: #3fbf73; color: #07142b; }
+.ts-heal.on .ts-heal-tx small { color: #bfeed1; }
+.ts-heal.on .ts-sw { background: #3fbf73; }
+.ts-heal.on .ts-sw::after { transform: translateX(16px); }
+.ts-healnote { margin: 10px 0 0; padding: 7px 10px; border-radius: 8px; background: #e3f3e8; color: #1d6b3a; font-size: 12.5px; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .ts-sw, .ts-sw::after, .ts-heal-ic { transition: none; } }
 @media (max-width: 560px) {
   .ts-head { padding: 14px 14px 12px; }
   .ts-head h1 { font-size: 24px; }

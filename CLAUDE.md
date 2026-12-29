@@ -1834,7 +1834,14 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   able to look at what we are getting and a - does nothing for us"): renderBreakdown teamLk = list team && !isTradeSim(), so in
   the sandbox the Team list's Locked / Wks Lk / Avg Lk / LGS / Lk% / badges / group-bar totals count every team (traded-in SGA =
   his League-list 498 / 10 wks / 49.8); MyGM + MyGM+ keep that team's locks only (owner: "leave it as it is for everything
-  besides the newly built feature"). Summary card "The trade, done": per team gets / sends /
+  besides the newly built feature"). HEAL EVERYONE (owner, Dec 28 2026: "a button ... that magically heals all players so I can
+  get a better sense of what a starting 9 looks like ... make it a toggle"): switch .ts-heal in the step-2 header (sessionStorage
+  ts-sim.heal, TS_HEAL in app.js): commish.js setPlayersPatch(healPlayers) = /v1/players/nba comes back with every
+  injury_status / body part / notes cleared (copy cached per source object), renderBreakdown ignores ESPN injuries (BK.espn {}),
+  tradeRosterPatch(..., { heal }) empties every IR spot onto the bench, before AND after the trade (designation cache keys get
+  heal|), so the automatic Starting 9 is picked from full health; note line in the summary card. Leaving the page turns it all
+  off. Checked: Parma with SGA, Banchero + Haliburton into the Starting 9, IR group gone, 0 Injured tags; off = 13 tags + IR 5;
+  real MyGM+ untouched after leaving with it on; 402 dark OK. Summary card "The trade, done": per team gets / sends /
   Starting 9 in (green) and out (red, auto before vs auto after) / roster N / 23. test-features.js isTradeSim(); mygmBase()
   returns '#/tradesim' there so every Rosters link stays inside; inOffice includes 'tradesim'. render(): leaving the page
   clears GM_SANDBOX, TRADE_SIM and the patch. Checked Dec 28 2026: Booker (Parma) for SGA (tzola13): Parma table SGA S9, no
