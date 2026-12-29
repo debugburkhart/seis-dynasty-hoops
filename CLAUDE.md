@@ -1521,7 +1521,7 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   (the team card's title white uppercase). !important on the .st-tabs overrides: dark mode's html.dark copy outranks them.
   Checked 402 dark + 1440.
 - INBOX (owner, Dec 9 2026, "redesign the MyDesk page in MyGM to an Inbox. Make changes to MyGM+ first as a test"; Football
-  Manager's inbox as the model): in MyGM+ ONLY (isMyGMPlus()) the Desk tab's first sub-tab is "Inbox" (renderDesk -> inboxMessages
+  Manager's inbox as the model): in MyGM+ AND MyGM since Dec 21 2026 (owner: "push the inbox change that gm+ has to gm"; renderDesk const inbox = true; the Dec 9 MyGM+-only test is history) the Desk tab's first sub-tab is "Inbox" (renderDesk -> inboxMessages
   in app.js -> renderInbox in `assets/inbox.js`, in the import map; .ib-* + .cm-send at the end of styles.css; theme.js KEEP .ib-band /
   .ib-crest / .ib-big). MyGM keeps My Desk. Layout: navy folder rail (Inbox / Favorites / Archive, contacts, Email subscriptions) |
   list grouped by day (headshot + contact crest, unread dot) | reader with a letterhead band in the contact's color (Team Doctor
@@ -1543,6 +1543,11 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   Checked Dec 9 2026 (Parma, real data files): ~194 emails, folders / favorite / archive / subscriptions, 320 / 375 dark / 1280 /
   1440, a stubbed award doc. NOT tested: a real send (needs the commish sign-in + published rules).
   Same day (owner): the Injury Report no longer shows "Dyn N" on rows (still sorts by it as a tiebreak).
+  SEARCH + AUTO-ARCHIVE (owner, same day): search box #ib-q in the list header searches the OPEN folder (Inbox / Favorites /
+  Archive, + contact filter): subject, preview, email text, contact name, every word must match, accents ignored; kept across
+  folders (IB.q, per visit). Emails older than ARCHIVE_DAYS 21 are archived automatically (isArch: a 1, or no a and old);
+  "Move to inbox" saves a: 0 so it stays. The Archive folder shows no count. ibStrip now decodes &#39; / &quot; (previews
+  showed "&#39;27"). Checked: 121 inbox (Nov 19+) / 71 archived, search + clear + no-match text, 402 dark, desktop.
 - NAV ORDER + TROPHY ROOM IN MY DESK (owner, Nov 14 2026): MYGM_TABS = Stats (advanced), Rosters, Desk (center), Depth, Coach; the
   Trophy Room tab is gone from the nav and lives in My Desk as a third sub-tab (My Desk / Injury Report / Trophy Room,
   ?tab=desk&view=trophies; renderDesk calls renderTrophyRoom(div, params, { inDesk: true }) = no second team picker; its "here"
@@ -1815,6 +1820,26 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   (a public page in NAV/READY, or a My GM / League office tab), remove its TEST_FEATURES entry, swap
   betaCard for plain cards (no Beta tags), and note the date + new place here.
 - Current test features:
+  ROSTERS AFTER TRADE (tab=tradesim -> forwards to its own page #/tradesim; owner, Dec 28 2026: "first screen is the trade
+  evaluator, once the trade is confirmed show the rosters page as seen in MyGM+ with the trade executed ... strictly a
+  sandbox ... an updated starting 9"). renderTradeSim in app.js (commish passcode, same session flag; .ts-* at the end of
+  styles.css). Step 1 = renderEvaluator with store (its draft in sessionStorage ts-sim, the Trade finder's gm-eval never
+  touched) + onConfirm ("Confirm trade: see the rosters" button). Step 2 (?tab=rosters, or advanced from the card's Adv stats
+  chip) = renderBreakdown (MyGM+ look) with: commish.js setRosterPatch(tradeRosterPatch(leagueId, legs)) = every get() of the
+  CURRENT league's rosters returns a traded copy (cache keeps the real answer; player keeps his spot: taxi -> new taxi, IR ->
+  IR, else bench, a traded starter leaves '0'; picks change hands but Rosters doesn't show picks); TRADE_SIM { teams, key } =
+  teamDesigs gives the teams in the trade AUTOMATIC designations on the new roster (custom saved sets set aside, cache key
+  sim|...) so the Starting 9 updates; GM_SANDBOX = gmSave writes go to memory and gmLoad reads them first (tags, notes,
+  watchlist, sort...), nothing reaches localStorage / sync / Firestore. LOCKS FROM ANY TEAM (owner, Dec 28 2026: "we need to be
+  able to look at what we are getting and a - does nothing for us"): renderBreakdown teamLk = list team && !isTradeSim(), so in
+  the sandbox the Team list's Locked / Wks Lk / Avg Lk / LGS / Lk% / badges / group-bar totals count every team (traded-in SGA =
+  his League-list 498 / 10 wks / 49.8); MyGM + MyGM+ keep that team's locks only (owner: "leave it as it is for everything
+  besides the newly built feature"). Summary card "The trade, done": per team gets / sends /
+  Starting 9 in (green) and out (red, auto before vs auto after) / roster N / 23. test-features.js isTradeSim(); mygmBase()
+  returns '#/tradesim' there so every Rosters link stays inside; inOffice includes 'tradesim'. render(): leaving the page
+  clears GM_SANDBOX, TRADE_SIM and the patch. Checked Dec 28 2026: Booker (Parma) for SGA (tzola13): Parma table SGA S9, no
+  Booker, 9 S9; tzola13 Booker S9; team picker stays in #/tradesim; a tag added in the sandbox showed there, localStorage
+  gm-* byte-identical; real MyGM+ Rosters afterwards = Booker on Parma, no tag; 402 px no overflow.
   SLEEPER INSIDER (tab=sleeper; owner, Nov 8 2026): Sleeper's PRIVATE GraphQL API (https://sleeper.com/graphql, the one
   sleeper.com + the app use; unofficial, undocumented, can change any time, likely against Sleeper's terms: owner accepted),
   READ-ONLY. Logic `assets/sleeperpriv.js` (no DOM), page `assets/sleeperpriv-ui.js` (renderSleeperInsider(body, params, h),
@@ -2928,6 +2953,10 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   (+ birthday) / NBA season (2 columns <= 360px); .bk-pills = Sleeper rostered / started, fantasy team (not on Team), role + usage,
   Dynasty (MyGM+ only). Old .bk-meas / .bk-share lines are gone (college is in the Contract & draft tab). Checked 320 dark, 402,
   1004, 1440 light, no overflow.
+  GROUP BARS + AVG LOCKED (owner, Dec 28 2026; MyGM, MyGM+, Rosters after trade): each designation section bar (grpHead,
+  .bk-grp) reads "N players · X FP/G combined · Y avg locked combined" (Y = sum of the group's Avg Lk = bkAvgLock, same scope
+  as the Locked column: Team list = that team's locks only, so a player never locked by this team adds 0). Checked Parma:
+  every group = its rows' Avg Lk added up (S9 373.7, IR 197.7).
   REST OF ROSTERS (owner, Dec 4 2026, "build all 5"; CSS block "REST OF ROSTERS" at the end of styles.css): (1) .bkx-head = navy page
   header replacing the list tabs + .cm-pickers: league logo / NBA logo, kicker "Rosters · season", the team or NBA team picker AS the
   title (.bkx-pick: invisible select over the name, classes .gm-team / .bk-nba kept), numbers on the right (Team: record, roster N / 23
@@ -2960,6 +2989,16 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   existing chart (drawn with P temporarily = that player). NBA teams tab: window chips above its cards. PLAYER LIMIT 5 (owner, same
   day): advstats MAX + COLORS (5th green #3a9d6a) and app.js BK_CMP_MAX (Rosters Compare) = 5. Checked 320 / 402 dark + desktop,
   every chart tab with 5 players, no overflow, no script errors.
+  THREE STACKED BOXES (owner, Dec 28 2026; REPLACES the 3x2 gauge pairs of RANK GAUGES above: "some of the boxes are showing
+  basically the same data twice"; "overall rank is more important ... still show position overall tho as it is important for
+  awards"; order "avg lock, fp/g, then total fp"): .bk-hexes.bk-gauges.bk-gstack = three .bk-gauge.bk-grow rows (gaugeRow in
+  app.js: arc left, .bk-gtx = number, "label · tier", chip). Avg lock: tier = its medal (Top 30%), chip "510 locked (top 10%) ·
+  10 wks" (the Locked box folded in). FP/G: label "10th overall" (rankAvgOvr, color = MEDAL_LG medal), chip "4th C · L5 44.6".
+  Total FP: "9th overall" (rankOvr), chip "4th C · 28 GP". The Avg rank / Total rank boxes are gone (their position rank is the
+  chip; their position-tier word dropped). nth() ordinal helper. Badge taps unchanged (fpg, totfp, avglk); sortedBadge maps
+  locked -> avglk and prk / rk -> totfp. "How badges work" text rewritten. Checked Sengun 320 / desktop, tap -> League sorted
+  by Avg Lk + back pill. NOTE: the sorted-badge outline is drawn in requestAnimationFrame, which doesn't run while the
+  Browser pane is hidden (looked broken in testing; a screenshot made it draw).
   LOCKED BADGE (owner, Nov 11 2026): the blue hexagon's small line says "N wks" / "1 wk" (weeks locked), was "N st".
   HEADSHOT LOGO (owner, Nov 11 2026, like Sleeper's player card; Rosters card only): .bk-photo has his NBA team logo
   (teamLogo, img.bk-plogo) behind the headshot (img.bk-pimg on top), MATCHED TO SLEEPER'S CARD (owner's screenshot): opacity .85,

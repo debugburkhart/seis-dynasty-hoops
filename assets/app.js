@@ -4,7 +4,7 @@ import { PARTS, PRESEASON_PARTS, powerRankings, powerSeasons, preseasonRankings,
 import { LEGACY, comparisons, finishes, legacy, legacyLabel, standings } from './standings.js';
 import { frontOffice } from './frontoffice.js';
 import { HYPE_PARTS, hypeSlate, isRivalry, moments, seasonSeries, seasonWeeks, seriesBefore, standingsBefore, trophyHistory, trophyImg, trophyOf, weekPairs } from './hype.js';
-import { COMMISH, LOPSIDED, REPEAT_TRADES, activity, checkPasscode, checkTester, TESTER_SHA256, get, lineupIssues, loadTradedPicks, loadWaivers, loadWeek, matchupForm, pickLedger, playoffPicture, seasonTotals, taxiCheck, teamRoster, tradeFlags, waiverWire, weeklyRecap } from './commish.js';
+import { COMMISH, LOPSIDED, REPEAT_TRADES, activity, checkPasscode, checkTester, TESTER_SHA256, get, lineupIssues, loadTradedPicks, loadWaivers, loadWeek, matchupForm, pickLedger, playoffPicture, seasonTotals, setRosterPatch, taxiCheck, teamRoster, tradeFlags, waiverWire, weeklyRecap } from './commish.js';
 import { LOCK_CAL, mergeMarks, bestFit, fits as slotFits, bestLineup, gameCoach, gameFactor, injuryNews, loadBoxes, loadSlate, lockCoach, lockedPoints, setMatchups, startingPipeline, tipTime, valueNow } from './gm.js';
 import { loadMatchups } from './matchup.js';
 import { PROSPECT_LIST, PROSPECT_MAX_AGE, SEASON_WEIGHTS, dynastyValues, loadDynasty, prospectRanking, taxiLeft } from './dynasty.js';
@@ -34,7 +34,7 @@ import { playerTrades, tradeTree } from './tradetree.js';
 import { benchDates, chicagoDate, hintsFor, lawFor, lawMarks, lawPoints, lineupGames, loadLockDocs, lockDocId, weekBoxes } from './locks.js';
 import { planWeek } from './wsp.js';
 import { pRow, renderInbox } from './inbox.js';
-import { betaCard, isMyGMPlus, isTestTab, mygmBase, testTabs } from './test-features.js';
+import { betaCard, isMyGMPlus, isTestTab, isTradeSim, mygmBase, testTabs } from './test-features.js';
 import { dvpChips, renderDefense } from './defense-ui.js';
 import { renderLockSlots } from './lockslots-ui.js';
 import { renderAdvanced } from './advstats-ui.js';
@@ -2670,7 +2670,7 @@ function renderCommish(main, params) {
     </div>`;
   const body = $('#cm-body', main);
   paintSync(main);
-  const show = { brief: renderBriefing, coach: renderCoach, dynasty: renderDynasty, prospects: renderProspects, draftscout: renderDraftScout, tracker: renderTracker, trades: renderTrades, managers: renderManagers, scout: renderScouting, waivers: renderWaivers, playoffs: renderPlayoffs, recap: renderRecap, picks: renderPicks, races: renderRaces, hype: renderEarlyHype, wager: renderWagerAdmin, props: renderPropsAdmin, health: renderHealth, breakdown: renderBreakdown, injuries: renderInjuryReport, reports: renderReports, depth: renderDepth, devdash: renderDevDash, defense: renderDefensePage,tradetree: renderTradeTree, lockcard: renderLockCard, advanced: renderAdvancedPage, cards: renderReportCards, contracts: renderContractsPage, sleeper: renderSleeperPage, lockslots: renderLockSlotsPage }[tab];
+  const show = { brief: renderBriefing, coach: renderCoach, dynasty: renderDynasty, prospects: renderProspects, draftscout: renderDraftScout, tracker: renderTracker, trades: renderTrades, managers: renderManagers, scout: renderScouting, waivers: renderWaivers, playoffs: renderPlayoffs, recap: renderRecap, picks: renderPicks, races: renderRaces, hype: renderEarlyHype, wager: renderWagerAdmin, props: renderPropsAdmin, health: renderHealth, breakdown: renderBreakdown, injuries: renderInjuryReport, reports: renderReports, depth: renderDepth, devdash: renderDevDash, defense: renderDefensePage,tradetree: renderTradeTree, lockcard: renderLockCard, advanced: renderAdvancedPage, cards: renderReportCards, contracts: renderContractsPage, sleeper: renderSleeperPage, lockslots: renderLockSlotsPage, tradesim: async () => { location.replace('#/tradesim'); } }[tab];
   CM_REDRAW = () => show(body, params).catch(() => {});
   show(body, params).catch(err => {
     body.innerHTML = `<section class="card"><p class="empty">Couldn’t load this report: ${esc(err.message)}</p></section>`;
@@ -2704,7 +2704,7 @@ const officeHash = (tab, rest = {}) => (tab === 'trophies' ? `${mygmBase()}?${ne
   ? `${mygmBase()}?${new URLSearchParams({ tab: MYGM_IDS[tab], ...rest })}`
   : `#/commish?${new URLSearchParams({ ...(tab === 'brief' ? {} : { tab }), ...rest })}`);
 // The office and MyGM share the same body (#cm-body) and session lock: pages built for one work in both.
-const inOffice = () => ['commish', 'mygm', 'mygmplus'].includes(route().page);
+const inOffice = () => ['commish', 'mygm', 'mygmplus', 'tradesim'].includes(route().page);
 // MyGM LOGIN (owner, Nov 9 2026: "a single manager will be logged in under their account using google ... each manager
 // able to save their own ... no bleed over ... you would have to be logged in to use it"): MyGM needs a Google sign-in
 // whose account the commish linked to a team (members/{uid}, the same claim + approval as Weekly Props / Trade Court; no
@@ -3986,7 +3986,9 @@ const PAIR_IN = 5; // px each stitch reaches into each badge
 function sortedBadge() {
   const pos = gmLoad('gm-bk-pos', 'all');
   const one = BK_EXACT.includes(pos) || pos === 'C';
-  return { fpg: one ? 'avgrk' : 'fpg', fp: one ? 'totrk' : 'totfp', prk: 'totrk', rk: 'totrk', locked: 'locked', avglk: 'avglk' }[BK.sort] ?? null;
+  // Three boxes since Dec 28 2026: the rank boxes are gone (ranks live in the FP/G / Total FP boxes), Locked lives in Avg lock.
+  void one;
+  return { fpg: 'fpg', fp: 'totfp', prk: 'totfp', rk: 'totfp', locked: 'avglk', avglk: 'avglk' }[BK.sort] ?? null;
 }
 function drawHexPairs(box) {
   const wrap = box?.querySelector('.bk-hexes');
@@ -4086,6 +4088,10 @@ function gaugeArc(f) {
 }
 const gaugeBadge = ({ badge, pair, m, f, label, value, tier, chip, title, cls = '' }) =>
   `<div class="bk-gauge bk-g-${m} ${cls}" data-pair="${pair}" data-badge="${badge}" title="${title}">${gaugeArc(f)}<b class="bk-gval">${value}</b><span class="bk-glab">${label}${tier ? ` · <i>${tier}</i>` : ''}</span><span class="bk-gchip">${chip}</span></div>`;
+// The stacked card boxes (Dec 28 2026): the same arc on the left, number + "label · tier" + chip beside it.
+const gaugeRow = ({ badge, m, f, label, value, tier, chip, title }) =>
+  `<div class="bk-gauge bk-grow bk-g-${m}" data-badge="${badge}" title="${title}">${gaugeArc(f)}<div class="bk-gtx"><b class="bk-gval">${value}</b><span class="bk-glab">${label}${tier ? ` · <i>${tier}</i>` : ''}</span><span class="bk-gchip">${chip}</span></div></div>`;
+const nth = n => { const v = n % 100; return `${n}${(v >= 11 && v <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`; };
 // [[pid, value]] -> { pid: share of the pool ranked above him (0 = best; ties share the better spot) }.
 function pctPlaces(list) {
   const s = [...list].sort((a, b) => b[1] - a[1]);
@@ -4302,6 +4308,10 @@ async function renderBreakdown(body, params) {
   const cur = DATA.seasons.at(-1);
   const list = BK_LISTS.some(([id]) => id === params.get('list')) ? params.get('list') : 'team';
   const me = cur.teams.some(t => t.owner === params.get('team')) ? params.get('team') : COMMISH;
+  // Team list lock numbers (Locked, Wks Lk, Avg Lk, LGS, Lk%, badges) = that team's locks only. In the Rosters after trade
+  // sandbox (owner, Dec 28 2026: "we need to be able to look at what we are getting") they count every team, so a traded-in
+  // player brings his whole season; Season by season still splits it by team.
+  const teamLk = list === 'team' && !isTradeSim();
   // season = a season, or 'career' (Team + League lists only; owner, Oct 25 2026).
   const season = params.get('season') === 'career' && list !== 'fa' ? 'career' : DATA.seasons.some(s => s.season === params.get('season')) ? params.get('season') : cur.season;
   const logSeason = season === 'career' ? cur.season : season; // game log: this season in Career
@@ -4386,7 +4396,7 @@ async function renderBreakdown(body, params) {
   BK.dyn = dynOf;
   // Locked points (owner, Oct 25 2026): this team's only on Team, any team on League / Waiver wire; the
   // chosen season or every season in Career. From DATA.playerWeeks (finished weeks).
-  const locked = lockedTotals(DL, { season, owner: list === 'team' ? me : null });
+  const locked = lockedTotals(DL, { season, owner: teamLk ? me : null });
   // Hexagon medals for the lock stats: league-wide (any team), same period, so a player split by a trade isn't penalized.
   {
     const all = Object.entries(lockedTotals(DL, { season, owner: null }));
@@ -4396,18 +4406,18 @@ async function renderBreakdown(body, params) {
   }
   BK.locked = pid => locked[pid] ?? null;
   // League Games Started: this team's only on Team (like Locked), any team elsewhere; the chosen season or Career.
-  const lgsC = lgsCounts(lgsData, season, list === 'team' ? me : null);
+  const lgsC = lgsCounts(lgsData, season, teamLk ? me : null);
   BK.lgs = pid => lgsC[pid] ?? null;
   BK.lgsSince = lgsData?.since ?? null;
   // Lock per start %: weeks locked only in seasons LGS covers (2026-27 on), so Career doesn't divide old locks by new LGS.
   const lgsSeasons = Object.keys(lgsData?.seasons ?? {});
   const lkTracked = {};
   for (const s of season === 'career' ? lgsSeasons : lgsSeasons.filter(x => x === season)) {
-    for (const [pid, r] of Object.entries(lockedTotals(DL, { season: s, owner: list === 'team' ? me : null }))) lkTracked[pid] = (lkTracked[pid] ?? 0) + r.starts;
+    for (const [pid, r] of Object.entries(lockedTotals(DL, { season: s, owner: teamLk ? me : null }))) lkTracked[pid] = (lkTracked[pid] ?? 0) + r.starts;
   }
   BK.lkWeeks = pid => lkTracked[pid] ?? 0;
   // Only FINISHED weeks on both sides (a week's lock counts once it's over), so a week in progress doesn't drag it down.
-  const lgsDone = lgsFinished(lgsData, season, list === 'team' ? me : null);
+  const lgsDone = lgsFinished(lgsData, season, teamLk ? me : null);
   BK.lkPct = pid => { const n = lgsDone[pid]; return n ? Math.round(100 * (lkTracked[pid] ?? 0) / n) : null; };
   // Injured players listed Out count this season at half (Dynasty tab setting): show the full-health score too.
   const dynFull = dyn && !gmLoad('gm-dyn-full', false) ? dynastyValues(DATA, dyn.f, { fullInjured: true }) : null;
@@ -4494,7 +4504,7 @@ async function renderBreakdown(body, params) {
       <div class="bk-fpills" id="bk-fpills"></div>
       <div class="bk-xwrap" id="bk-xwrap">${sideBar()}<div class="bk-scroll" id="bk-tscroll" tabindex="0" aria-label="Player table, scrolls sideways"><table class="bk-table" id="bk-table"></table></div></div>
       <div class="bk-pager" id="bk-pager"></div>
-      <p class="bk-foot">Tap a player for his card · tap a column to sort · ${esc(period)}${season === 'career' && list === 'team' ? ' (only games from weeks he was on this team)' : ' regular season'}${bk.through ? `, games through ${esc(shortMd(bk.through))}` : ''}; fantasy points under each season’s league scoring; Locked = his starters’ points that counted${list === 'team' ? ' for this team' : ''}${season === 'career' ? '' : ' that season'} (finished weeks); Wks Lk = weeks his score counted${list === 'team' ? ' for this team' : ''}; LGS = League Games Started: NBA games he was in a fantasy starting lineup${list === 'team' ? ' (this team’s)' : ''} when the game tipped (not after he was locked that week). Tracking started midway through week 2 of 2026-27 (Oct 29); before that only the game each starter was locked on counts, so early-season LGS run a little low; Lk% = weeks locked ÷ LGS (how often a start turned into his counted week); Avg Lk = locked points ÷ weeks locked${bkTrim() ? '' : '; Dyn = dynasty score today'}.</p><p class="bk-foot bk-clear" id="bk-clear" hidden></p>${fpNote('game')}`, { cls: 'bk', sub: `${esc(period)} · ${bk.players.length} ${what}` })}
+      <p class="bk-foot">Tap a player for his card · tap a column to sort · ${esc(period)}${season === 'career' && list === 'team' ? ' (only games from weeks he was on this team)' : ' regular season'}${bk.through ? `, games through ${esc(shortMd(bk.through))}` : ''}; fantasy points under each season’s league scoring; Locked = his starters’ points that counted${teamLk ? ' for this team' : ''}${season === 'career' ? '' : ' that season'} (finished weeks); Wks Lk = weeks his score counted${teamLk ? ' for this team' : ''}; LGS = League Games Started: NBA games he was in a fantasy starting lineup${teamLk ? ' (this team’s)' : ''} when the game tipped (not after he was locked that week). Tracking started midway through week 2 of 2026-27 (Oct 29); before that only the game each starter was locked on counts, so early-season LGS run a little low; Lk% = weeks locked ÷ LGS (how often a start turned into his counted week); Avg Lk = locked points ÷ weeks locked${bkTrim() ? '' : '; Dyn = dynasty score today'}.</p><p class="bk-foot bk-clear" id="bk-clear" hidden></p>${fpNote('game')}`, { cls: 'bk', sub: `${esc(period)} · ${bk.players.length} ${what}` })}
     ${betaCard('Season by season', '<div id="bk-years"><p class="empty">Loading…</p></div>', { id: 'bk-years-card', sub: 'Regular season · NBA or by league team' })}
     ${betaCard('Game log', '<div id="bk-log"><p class="empty">Loading…</p></div>', { id: 'bk-log-card', sub: bkSeason(logSeason) })}
     ${betaCard('Transactions', '<div id="bk-tx"><p class="empty">Loading…</p></div>', { id: 'bk-tx-card', sub: 'Every league move he was part of, newest first' })}
@@ -4662,48 +4672,44 @@ async function renderBreakdown(body, params) {
             // HEXAGON STACK (owner's sketch, Nov 11 2026): gold league ranks on top (Avg = by FP/G, Total = by total FP; position +
             // overall), navy Locked + silver Total FP below. MyGM+ adds the gold Dynasty score first in the top row.
             const rs = esc(season === 'career' ? bkSeason(cur.season) : bkSeason(season));
-            const posCut = `gold 1-${MEDAL_POS[0]}, silver ${MEDAL_POS[0] + 1}-${MEDAL_POS[1]}, bronze ${MEDAL_POS[1] + 1}-${MEDAL_POS[2]}`;
             const lgCut = `gold 1-${MEDAL_LG[0]}, silver ${MEDAL_LG[0] + 1}-${MEDAL_LG[1]}, bronze ${MEDAL_LG[1] + 1}-${MEDAL_LG[2]}`;
             const n = p.rankN ?? {};
             const ofN = (r, k) => (r && n[k] ? ` · ${r} of ${n[k]} ranked` : '');
             const tick = ' · Ticks on the arc = where bronze, silver and gold start';
-            const rankG = (label, badge, pair, pos, ovr, k, why) => {
-              const m = medalByRank(pos, MEDAL_POS);
-              return gaugeBadge({ badge, pair, m, f: gaugeRank(pos, MEDAL_POS, n[k]), label, value: pos ? `${pos} ${esc(p.mainPos)}` : '—', tier: medalTier(m, MEDAL_POS), chip: ovr ? `${ovr} OVR` : 'OVR —',
-                title: `${why} · ${MEDAL_WORD[m]}: by position rank (${posCut})${ofN(pos, k)}${tick}` });
-            };
             const fm = medalByRank(p.rankAvgOvr, MEDAL_LG);
             const tm = medalByRank(p.rankOvr, MEDAL_LG);
             const lm = BK.medal.lk(p.pid), am = BK.medal.av(p.pid);
             const l = BK.locked(p.pid);
             const lkWhy = `Locked points: his starters' points that counted${list === 'team' ? ` for ${teamName(me, cur.season)}` : ' (any team)'}, ${period}${l ? ` · ${l.starts} starts, ${num(l.pts / l.starts)} per start` : ' · none yet'}`;
             const pctOf = q => (q == null ? '' : ` · better than ${Math.round((1 - q) * 100)}% of locked players`);
+            // THREE STACKED BOXES (owner, Dec 28 2026: the 6 gauges showed the same data twice; overall rank is the main measure,
+            // position rank still shown for awards): Avg lock, FP/G, Total FP, top to bottom. FP/G + Total FP: overall rank is the
+            // label and the color, position rank sits in the chip; Avg lock's chip carries the Locked total, its medal and weeks.
+            const posTxt2 = r => (r ? `${nth(r)} ${esc(p.mainPos)}` : '');
+            const lkTier = medalTier(lm, MEDAL_PCT);
             const G = {
-              fpg: gaugeBadge({ badge: 'fpg', pair: 'pg', m: fm, f: gaugeRank(p.rankAvgOvr, MEDAL_LG, n.avgOvr), cls: 'bk-fpgb', label: 'FP/G', value: p.tot.gp ? bkF1(p.avg.fp) : '—', tier: medalTier(fm, MEDAL_LG),
-                chip: `<span class="bk-l5">${l5Txt(p)}</span>`,
-                title: esc(`Fantasy points per game, ${period} · ${MEDAL_WORD[fm]}: league-wide rank by FP/G (${lgCut}; players with at least 40% of the most games played)${ofN(p.rankAvgOvr, 'avgOvr')}${tick}`) }),
-              avg: rankG('Avg rank', 'avgrk', 'pg', p.rankAvgPos, p.rankAvgOvr, 'avgPos', `League rank by fantasy points PER GAME, ${rs} (players with at least 40% of the most games played), among ${esc(p.mainPos)}s and among all NBA players`),
-              fp: gaugeBadge({ badge: 'totfp', pair: 'tot', m: tm, f: gaugeRank(p.rankOvr, MEDAL_LG, n.ovr), label: 'Total FP', value: bkBadgeNum(p.tot.fp), tier: medalTier(tm, MEDAL_LG), chip: `${p.tot.gp} GP`,
-                title: esc(`Total fantasy points, ${period} · ${MEDAL_WORD[tm]}: league-wide rank by total FP (${lgCut})${ofN(p.rankOvr, 'ovr')}${tick}`) }),
-              tot: rankG('Total rank', 'totrk', 'tot', p.rankPos, p.rankOvr, 'pos', `League rank by TOTAL fantasy points under our league scoring, ${rs}, among ${esc(p.mainPos)}s and among all NBA players`),
-              lk: gaugeBadge({ badge: 'locked', pair: 'lk', m: lm, f: gaugePct(BK.medal.lkQ(p.pid)), label: 'Locked', value: l ? bkBadgeNum(l.pts) : '—', tier: medalTier(lm, MEDAL_PCT), chip: l ? `${l.starts} wk${l.starts === 1 ? '' : 's'} locked` : 'none yet',
-                title: esc(`${lkWhy} · ${MEDAL_WORD[lm]}: league-wide locked points (any team), ${MEDAL_PCT_TXT}${pctOf(BK.medal.lkQ(p.pid))}${tick}`) }),
-              av: gaugeBadge({ badge: 'avglk', pair: 'lk', m: am, f: gaugePct(BK.medal.avQ(p.pid)), label: 'Avg lock', value: bkAvgLock(p.pid) == null ? '—' : bkF1(bkAvgLock(p.pid)), tier: medalTier(am, MEDAL_PCT), chip: 'per wk locked',
-                title: esc(`Average locked points per week his score counted (${list === 'team' ? 'for this team' : 'any team'}, ${period}) · ${MEDAL_WORD[am]}: league-wide average lock (any team, ${MEDAL_AVGLK_MIN}+ weeks locked), ${MEDAL_PCT_TXT}${pctOf(BK.medal.avQ(p.pid))}${tick}`) }),
+              av: gaugeRow({ badge: 'avglk', m: am, f: gaugePct(BK.medal.avQ(p.pid)), label: 'Avg lock', value: bkAvgLock(p.pid) == null ? '—' : bkF1(bkAvgLock(p.pid)), tier: medalTier(am, MEDAL_PCT),
+                chip: l ? `${bkBadgeNum(l.pts)} locked${lkTier ? ` (${lkTier.toLowerCase()})` : ''} · ${l.starts} wk${l.starts === 1 ? '' : 's'}` : 'none locked yet',
+                title: esc(`Average locked points per week his score counted (${teamLk ? 'for this team' : 'any team'}, ${period}) · ${MEDAL_WORD[am]}: league-wide average lock (any team, ${MEDAL_AVGLK_MIN}+ weeks locked), ${MEDAL_PCT_TXT}${pctOf(BK.medal.avQ(p.pid))} · ${lkWhy} · Locked total ${MEDAL_WORD[lm]} (league-wide, ${MEDAL_PCT_TXT})${pctOf(BK.medal.lkQ(p.pid))}${tick}`) }),
+              fpg: gaugeRow({ badge: 'fpg', m: fm, f: gaugeRank(p.rankAvgOvr, MEDAL_LG, n.avgOvr), label: 'FP/G', value: p.tot.gp ? bkF1(p.avg.fp) : '—', tier: p.rankAvgOvr ? `${nth(p.rankAvgOvr)} overall` : '',
+                chip: `${p.rankAvgPos ? `${posTxt2(p.rankAvgPos)} · ` : ''}<span class="bk-l5">${l5Txt(p)}</span>`,
+                title: esc(`Fantasy points per game, ${period} · ${MEDAL_WORD[fm]}: league-wide rank by FP/G (${lgCut}; players with at least 40% of the most games played)${ofN(p.rankAvgOvr, 'avgOvr')} · ${p.rankAvgPos ? `${nth(p.rankAvgPos)} among ${p.mainPos}s, ${rs}` : 'no position rank yet'}${tick}`) }),
+              fp: gaugeRow({ badge: 'totfp', m: tm, f: gaugeRank(p.rankOvr, MEDAL_LG, n.ovr), label: 'Total FP', value: bkBadgeNum(p.tot.fp), tier: p.rankOvr ? `${nth(p.rankOvr)} overall` : '',
+                chip: `${p.rankPos ? `${posTxt2(p.rankPos)} · ` : ''}${p.tot.gp} GP`,
+                title: esc(`Total fantasy points, ${period} · ${MEDAL_WORD[tm]}: league-wide rank by total FP (${lgCut})${ofN(p.rankOvr, 'ovr')} · ${p.rankPos ? `${nth(p.rankPos)} among ${p.mainPos}s (All-Stars are picked by position on total points), ${rs}` : 'no position rank yet'}${tick}`) }),
             };
-            // One column per pair: per game (FP/G over Avg rank), season (Total FP over Total rank), locks (Locked over Avg lock).
+            // Stacked: Avg lock, FP/G, Total FP (owner, Dec 28 2026).
             // BADGE KEY (owner, Dec 4 2026, rest-of-Rosters idea 5): the old "Badge colors" card at the bottom of the page is now a
             // one-line key under the gauges; "How badges work" opens the full rules (BK.keyOpen keeps it open across players).
             const key = `<details class="bk-gkey"${BK.keyOpen ? ' open' : ''}><summary><span class="bk-mchip gold">Gold</span><span class="bk-mchip silver">Silver</span><span class="bk-mchip bronze">Bronze</span><span class="bk-gkey-t">Ticks = where each starts</span><span class="bk-gkey-how">How badges work</span></summary>
               <div class="bk-medals">
                 <p><span class="bk-mchip gold">Gold</span><span class="bk-mchip silver">Silver</span><span class="bk-mchip bronze">Bronze</span><span class="bk-mchip none">No medal</span> Each badge is colored by where he ranks.</p>
-                <p><b>Avg rank, Total rank</b> (by position): gold ${MEDAL_POS[0] === 1 ? '1' : `1–${MEDAL_POS[0]}`}, silver ${MEDAL_POS[0] + 1}–${MEDAL_POS[1]}, bronze ${MEDAL_POS[1] + 1}–${MEDAL_POS[2]} at his position.</p>
-                <p><b>FP/G, Total FP</b> (league-wide): gold 1–${MEDAL_LG[0]}, silver ${MEDAL_LG[0] + 1}–${MEDAL_LG[1]}, bronze ${MEDAL_LG[1] + 1}–${MEDAL_LG[2]} among all NBA players by fantasy points per game (players with at least 40% of the most games played) and by total fantasy points.</p>
-                <p><b>Locked, Avg lock</b> (league-wide, any team): ${MEDAL_PCT_TXT} of players whose score counted for a fantasy team in this period. Avg lock needs ${MEDAL_AVGLK_MIN}+ weeks locked. The numbers on the Team list are that team's, but the color always compares the whole league.</p>
+                <p><b>FP/G, Total FP</b>: the label is his OVERALL rank among all NBA players (by fantasy points per game, players with at least 40% of the most games played, and by total fantasy points) and the color follows it: gold 1–${MEDAL_LG[0]}, silver ${MEDAL_LG[0] + 1}–${MEDAL_LG[1]}, bronze ${MEDAL_LG[1] + 1}–${MEDAL_LG[2]}. The chip starts with his rank at his position (e.g. 6th C; All-Stars are picked by position on total points).</p>
+                <p><b>Avg lock</b> (league-wide, any team): ${MEDAL_PCT_TXT} of players whose score counted for a fantasy team in this period, ${MEDAL_AVGLK_MIN}+ weeks locked. The chip has his Locked total with its own tier and the weeks locked. The numbers on the Team list are that team's, but the color always compares the whole league.</p>
                 <p><b>The arcs</b> fill by where he sits among everyone ranked. The three ticks are where bronze, silver and gold start, so you can see how close he is to the next medal. The arc is stretched per tier: the last tick to the end of the arc covers only the gold ranks.</p>
                 <p>Same period as the page (${esc(period)}).</p>
               </div></details>`;
-            return `<div class="bk-hexes bk-gauges"><div class="bk-gpair" aria-label="Per game">${G.fpg}${G.avg}</div><div class="bk-gpair" aria-label="Season total">${G.fp}${G.tot}</div><div class="bk-gpair" aria-label="Locks">${G.lk}${G.av}</div></div>${key}`;
+            return `<div class="bk-hexes bk-gauges bk-gstack">${G.av}${G.fpg}${G.fp}</div>${key}`;
           })()}
           <div class="bk-side">
           <div class="bk-who">${bkTrim() ? '' : `<b class="bk-title">${esc(slot)}</b>${dynOf(p.pid) != null ? tierTag(dynOf(p.pid)) : ''}`}${dynNote(p.pid)}</div>
@@ -4788,7 +4794,9 @@ async function renderBreakdown(body, params) {
     const c = k ? dcCatOf(k) : null;
     const inG = rows.filter(p => (BK.dsg(p) ?? null) === k);
     const fp = inG.reduce((a, p) => a + (p.tot.gp ? p.avg.fp : 0), 0);
-    return `<tr class="bk-grp"><td colspan="${shownCols().length + 1}"><span class="bk-grp-in${c ? ` dg dgc-${c.color}` : ''}"><b>${esc(c?.name ?? 'Not designated')}</b> ${inG.length} player${inG.length === 1 ? '' : 's'} · ${bkF1(fp)} FP/G combined</span></td></tr>`;
+    // + the group's Avg Lk added up (owner, Dec 28 2026: "just as important"); players never locked add nothing.
+    const lk = inG.reduce((a, p) => a + (bkAvgLock(p.pid) ?? 0), 0);
+    return `<tr class="bk-grp"><td colspan="${shownCols().length + 1}"><span class="bk-grp-in${c ? ` dg dgc-${c.color}` : ''}"><b>${esc(c?.name ?? 'Not designated')}</b> ${inG.length} player${inG.length === 1 ? '' : 's'} · ${bkF1(fp)} FP/G combined · ${bkF1(lk)} avg locked combined</span></td></tr>`;
   };
   const table = rows => `<thead><tr><th class="bk-nm${BK.sort === 'dsg' ? ' srt' : ''}" data-k="dsg" title="Sort by Depth Chart designation" aria-sort="${BK.sort === 'dsg' ? (BK.dir < 0 ? 'descending' : 'ascending') : 'none'}"><span class="bk-rk">#</span>${BK.sort === 'dsg' ? (BK.dir < 0 ? '▼' : '▲') : ''}Name</th>${shownCols().map(([k, label, , , o]) => `<th data-k="${k}" class="${[k === BK.sort ? 'srt' : '', o?.cls ?? ''].join(' ').trim()}" aria-sort="${k === BK.sort ? (BK.dir < 0 ? 'descending' : 'ascending') : 'none'}">${k === BK.sort ? (BK.dir < 0 ? '▼' : '▲') : ''}${label}</th>`).join('')}</tr></thead>
     <tbody>${rows.map((p, i) => `${grpHead(rows, i)}<tr data-pid="${p.pid}" class="${p.pid === BK.pid ? 'on' : ''}${p.slot === 'IR' || p.slot === 'TX' ? ' bk-res' : ''}" tabindex="0"><td class="bk-nm${list === 'team' ? ' bk-nmbar' : ''}">${fpgBar(p)}<span class="bk-rk">${i + 1}</span>${cmpBtn(p.pid)}${dsgTag(BK.dsg(p))}${nameMedal(p)}<span>${esc(p.first ? `${p.first[0]}. ${p.last}` : p.name)}</span>${secMark(p)}${noteOf(p.pid) ? `<i class="bk-hasnote" title="${esc(noteOf(p.pid))}">✎</i>` : ''}${p.injury ? `<i class="bk-dot${/out|ir|susp|inactive/i.test(p.injury) ? ' bad' : ''}" title="${esc(p.injury)}"></i>` : ''}</td>${shownCols().map(([k, , , cell, o]) => `<td class="${[k === BK.sort ? 'srt' : '', o?.cls ?? '', heatCls(k, p)].join(' ').trim()}">${o?.html ? cell(p) : esc(cell(p))}</td>`).join('')}</tr>`).join('') || `<tr><td class="bk-nm" colspan="${shownCols().length + 1}">No player by that name.</td></tr>`}</tbody>`;
@@ -7204,19 +7212,24 @@ function dcIrSync(D, irPids, onTeam, taxiPids = new Set()) {
 // Any team's Current designations (Assistant Coach colors): saved ones (with the IR rule applied to today's IR spots),
 // else automatic (cached 5 min per team).
 const DESIG_CACHE = {};
+// Rosters after trade: TRADE_SIM = { teams (Set of owners in the trade), key } while the traded rosters are shown. Those teams'
+// designations are worked out automatically on the new roster (their saved depth charts are set aside in the sandbox).
+let TRADE_SIM = null;
 async function teamDesigs(owner) {
   const saved = gmLoad(`gm-dc-desig-${owner}`, null);
   const cur = DATA.seasons.at(-1);
-  if (dcCustom(saved)) {
+  const sim = TRADE_SIM?.teams.has(owner);
+  if (dcCustom(saved) && !sim) {
     const r = (await get(`/v1/league/${cur.leagueId}/rosters`, []))?.find(x => x.owner_id === owner);
     const fix = r ? dcIrSync(saved, new Set(r.reserve ?? []), new Set(r.players ?? []), new Set(r.taxi ?? [])) : null;
     return fix ? fix.d : saved.d;
   }
-  const hit = DESIG_CACHE[owner];
+  const ck = sim ? `sim|${TRADE_SIM.key}|${owner}` : owner;
+  const hit = DESIG_CACHE[ck];
   if (hit && Date.now() - hit.at < 300_000) return hit.d;
   const [bk, ranks, dyn] = await Promise.all([loadBreakdown(DATA, { list: 'team', owner, season: cur.season }), fpgRanks(DATA, cur.season), desigDynasty()]);
   const d = bk ? autoDesigs(bk.players, ranks, { dyn }) : {};
-  DESIG_CACHE[owner] = { at: Date.now(), d };
+  DESIG_CACHE[ck] = { at: Date.now(), d };
   return d;
 }
 // STARTER TAGS (owner, Nov 9 2026, final: "just put PG1 or PG2 or POSX for all starters, take the picking out of it
@@ -8191,8 +8204,12 @@ async function renderScouting(body, params) {
 let GM_TIMER;
 // Small saved settings (risk setting, marked locks, injuries already seen). Kept in this browser;
 // signed in with Google, the keys listed in sync.js SYNCED also follow the account to other devices.
-const gmLoad = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+// ROSTERS AFTER TRADE sandbox (#/tradesim, Dec 28 2026): while it's open, saves go into GM_SANDBOX (memory, gone when you
+// leave) instead of this browser + the Google account, and reads see them first. Nothing done there reaches MyGM+ or anyone.
+let GM_SANDBOX = null;
+const gmLoad = (key, fallback) => { try { return JSON.parse(GM_SANDBOX && key in GM_SANDBOX ? GM_SANDBOX[key] : localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const gmSave = (key, value) => {
+  if (GM_SANDBOX) { try { GM_SANDBOX[key] = JSON.stringify(value); } catch { /* not saved */ } return; }
   try {
     const text = JSON.stringify(value);
     if (localStorage.getItem(key) === text) return;
@@ -10818,12 +10835,13 @@ async function renderTracker(body, params) {
 // ---- Trade evaluator (Trade finder → "Evaluate a trade"; logic in tradefinder.js evaluateTrade) ----
 // Enter any offer: 2 or 3 teams, each team's outgoing players and picks (3 teams: pick where
 // each goes). The draft is kept on this device until cleared.
-function renderEvaluator(box, { season, me, f, v }) {
+// store = { load, save } in place of the gm-eval draft, onConfirm(st) = a "Confirm trade" button (Rosters after trade sandbox).
+function renderEvaluator(box, { season, me, f, v, store = null, onConfirm = null }) {
   const owners = DATA.seasons.at(-1).teams.map(t => t.owner);
   const all = teamAssets(v, f.rosters, { all: true });
   const assetOf = Object.fromEntries(Object.values(all).flat().map(a => [a.id, a]));
   const key = 'gm-eval';
-  const saved = gmLoad(key, null);
+  const saved = store ? store.load() : gmLoad(key, null);
   const st = saved && Array.isArray(saved.legs) ? saved : { n: 2, teams: [me, owners.find(o => o !== me)], legs: [] };
   const fix = () => {
     st.n = st.n === 3 ? 3 : 2;
@@ -10832,7 +10850,7 @@ function renderEvaluator(box, { season, me, f, v }) {
     // Keep legs that still make sense: their team is in the trade and still owns the asset.
     st.legs = st.legs.filter(l => st.teams.includes(l.from) && assetOf[l.id] && (all[l.from] ?? []).some(a => a.id === l.id));
     for (const l of st.legs) if (!st.teams.includes(l.to) || l.to === l.from) l.to = st.teams.find(o => o !== l.from);
-    gmSave(key, st);
+    if (store) store.save(st); else gmSave(key, st);
   };
   const teamSelect = (i) => `<span class="ed-select"><span class="hy-pick-val">${esc(teamName(st.teams[i], season))}</span>
     <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>
@@ -10913,11 +10931,13 @@ function renderEvaluator(box, { season, me, f, v }) {
       <div class="ev-bar">
         <div class="st-stage ev-n">${[2, 3].map(n => `<a href="#" data-n="${n}" class="${st.n === n ? 'on' : ''}">${n} teams</a>`).join('')}</div>
         <button type="button" class="ev-clear">Clear trade</button>
+        ${onConfirm && st.legs.length ? '<button type="button" class="btn ev-confirm">Confirm trade: see the rosters →</button>' : ''}
       </div>
       <div class="ev-teams ev-n${st.n}">${st.teams.map(sideCard).join('')}</div>
       ${results()}`;
     box.querySelectorAll('[data-n]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); st.n = Number(a.dataset.n); draw(); }));
     $('.ev-clear', box).addEventListener('click', () => { st.legs = []; draw(); });
+    $('.ev-confirm', box)?.addEventListener('click', () => onConfirm(st));
     box.querySelectorAll('[data-team]').forEach(sel => sel.addEventListener('change', () => { st.teams[Number(sel.dataset.team)] = sel.value; draw(); }));
     box.querySelectorAll('[data-add]').forEach(sel => sel.addEventListener('change', () => {
       if (!sel.value) return;
@@ -10929,6 +10949,150 @@ function renderEvaluator(box, { season, me, f, v }) {
     box.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => { st.legs = st.legs.filter(l => l.id !== b.dataset.remove); draw(); }));
   };
   draw();
+}
+
+// ---- ROSTERS AFTER TRADE (Test feature, owner Dec 28 2026: "first screen is the trade evaluator, once the trade is
+// confirmed show the rosters page as seen in MyGM+ with the trade executed ... strictly a sandbox ... an updated starting
+// 9"). Own page #/tradesim (commish passcode, like MyGM+). Step 1 = renderEvaluator with its own draft (sessionStorage
+// ts-sim, this tab only; the Trade finder's gm-eval draft is never touched). Confirm -> step 2 = MyGM+'s Rosters
+// (renderBreakdown) with setRosterPatch(tradeRosterPatch) = every read of the league's rosters gets the traded copy, and
+// TRADE_SIM = the teams in the trade get automatic designations on their new roster (so the Starting 9 updates). While the
+// page is open GM_SANDBOX catches every saved setting (tags, notes, watchlist, sort ...) in memory: nothing reaches this
+// browser's real settings, the Google account, Firestore or Sleeper. Leaving the page drops all of it (render()).
+// Players move with their spot: taxi -> the new team's taxi, IR -> its IR, anyone else -> bench (a traded-away starter
+// leaves an empty slot). Picks change hands in the trade but don't show on Rosters.
+const TS_KEY = 'ts-sim';
+const tsLoad = () => { try { return JSON.parse(sessionStorage.getItem(TS_KEY)) ?? {}; } catch { return {}; } };
+const tsSave = st => { try { sessionStorage.setItem(TS_KEY, JSON.stringify(st)); } catch { /* blocked: this visit only */ } };
+function tradeRosterPatch(leagueId, legs) {
+  const moves = legs.filter(l => !String(l.id).startsWith('pick-'));
+  return (path, data) => {
+    if (!path.includes(`/league/${leagueId}/`)) return data;
+    const rs = data.map(r => ({ ...r, players: [...(r.players ?? [])], starters: [...(r.starters ?? [])], taxi: [...(r.taxi ?? [])], reserve: [...(r.reserve ?? [])] }));
+    const by = Object.fromEntries(rs.map(r => [r.owner_id, r]));
+    for (const { id: pid, from, to } of moves) {
+      const a = by[from], b = by[to];
+      if (!a || !b || !a.players.includes(pid)) continue;
+      const taxi = a.taxi.includes(pid), ir = a.reserve.includes(pid);
+      a.players = a.players.filter(x => x !== pid);
+      a.starters = a.starters.map(x => (x === pid ? '0' : x));
+      a.taxi = a.taxi.filter(x => x !== pid);
+      a.reserve = a.reserve.filter(x => x !== pid);
+      b.players.push(pid);
+      if (taxi) b.taxi.push(pid);
+      if (ir) b.reserve.push(pid);
+    }
+    return rs;
+  };
+}
+async function renderTradeSim(main, params) {
+  if (!COMMISH_OPEN) {
+    main.innerHTML = `
+      <div class="page">
+        <section class="card cm-lock">
+          <div class="page-icon">${icon('swap')}</div>
+          <h1>Rosters after trade</h1>
+          <p class="card-sub">Commish only: enter the passcode to open the trade sandbox.</p>
+          <form class="cm-form" autocomplete="off">
+            <input type="password" id="cm-code" placeholder="Passcode" aria-label="Passcode" autocomplete="off" autofocus>
+            <button class="btn" type="submit">Open</button>
+          </form>
+          <p class="cm-error" id="cm-error" hidden>Wrong passcode.</p>
+        </section>
+      </div>`;
+    $('.cm-form', main).addEventListener('submit', async e => {
+      e.preventDefault();
+      if (await checkPasscode($('#cm-code', main).value)) { COMMISH_OPEN = true; cmFlag(true); renderTradeSim(main, route().params); }
+      else { $('#cm-error', main).hidden = false; $('#cm-code', main).select(); }
+    });
+    return;
+  }
+  GM_SANDBOX ??= {};
+  clearInterval(GM_TIMER);
+  const cur = DATA.seasons.at(-1);
+  const sim = tsLoad();
+  const trade = sim.trade?.legs?.length ? sim.trade : null;
+  const wanted = params.get('tab');
+  const step = trade && wanted ? (wanted === 'advanced' ? 'advanced' : 'rosters') : 'trade';
+  const rosterOf = Object.fromEntries(cur.teams.map(t => [String(t.rosterId), t.owner]));
+  const all = trade ? await get('/v1/players/nba', {}) : {};
+  const pname = pid => DATA.players?.[pid]?.n || [all?.[pid]?.first_name, all?.[pid]?.last_name].filter(Boolean).join(' ') || 'Player';
+  const ord = r => ['1st', '2nd', '3rd'][r - 1] ?? `${r}th`;
+  const legName = id => {
+    const m = String(id).match(/^pick-(\d+)-(\d+)-(\d+)$/);
+    if (!m) return pname(id);
+    const o = rosterOf[m[3]];
+    return `${m[1]} ${ord(Number(m[2]))}${o ? ` (${name(o)}’s)` : ''}`;
+  };
+  const summary = trade ? trade.teams.map(o => {
+    const gets = trade.legs.filter(l => l.to === o).map(l => legName(l.id));
+    return `<b>${esc(teamName(o, cur.season))}</b> gets ${gets.length ? esc(gets.join(', ')) : 'nothing'}`;
+  }).join(' · ') : '';
+  main.innerHTML = `
+    <div class="page page-wide mygm-page mygm-${step === 'trade' ? 'trades' : step} ts-page">
+      <section class="ts-head">
+        <p class="ts-k"><a href="#/commish">← Commissioner’s office</a> · Test feature <span class="gm-beta">Beta</span></p>
+        <h1>Rosters after trade</h1>
+        <p class="ts-sandbox">Sandbox: nothing here is saved or sent anywhere. Tags, notes, watchlist or sorting you change on these pages last until you leave and never touch MyGM+, Sleeper or the other managers.</p>
+        <nav class="ts-steps" aria-label="Steps">
+          <a href="#/tradesim" class="${step === 'trade' ? 'on' : ''}"><i>1</i>Build the trade</a>
+          ${trade ? `<a href="#/tradesim?${new URLSearchParams({ tab: 'rosters', team: params.get('team') || trade.teams[0] })}" class="${step !== 'trade' ? 'on' : ''}"><i>2</i>Rosters after the trade</a>` : '<span class="ts-off"><i>2</i>Rosters after the trade</span>'}
+        </nav>
+        ${trade ? `<p class="ts-deal">${step === 'trade' ? 'Confirmed: ' : ''}${summary}${step !== 'trade' ? ' · <a href="#/tradesim">Edit the trade</a>' : ''}</p>` : ''}
+      </section>
+      <div id="cm-body" class="tf-body"><div class="loading">Pulling the latest from Sleeper…</div></div>
+    </div>`;
+  const body = $('#cm-body', main);
+  if (step === 'trade') {
+    // Step 1: the real rosters (no patch), the evaluator with the sandbox's own draft.
+    setRosterPatch(null);
+    TRADE_SIM = null;
+    const { season, me, f, v } = await gmDynasty(params);
+    if (route().page !== 'tradesim') return;
+    body.innerHTML = '<div class="gm-page"><div id="ts-eval"></div></div>';
+    renderEvaluator($('#ts-eval', body), {
+      season, me, f, v,
+      store: { load: () => tsLoad().draft ?? null, save: st => tsSave({ ...tsLoad(), draft: { n: st.n, teams: st.teams, legs: st.legs } }) },
+      onConfirm: st => {
+        tsSave({ ...tsLoad(), trade: { n: st.n, teams: [...st.teams], legs: st.legs.map(l => ({ ...l })), at: Date.now() } });
+        location.hash = `#/tradesim?${new URLSearchParams({ tab: 'rosters', team: st.teams[0] })}`;
+      },
+    });
+    return;
+  }
+  // Step 2: Starting 9 before (automatic, real rosters) and after (automatic, traded rosters) for the teams in the trade.
+  const teams = new Set(trade.teams);
+  const key = JSON.stringify(trade.legs);
+  setRosterPatch(null);
+  TRADE_SIM = { teams, key: `pre|${key}` };
+  const s9 = d => new Set(Object.entries(d ?? {}).filter(([, k]) => k === 'start').map(([pid]) => pid));
+  const before = Object.fromEntries(await Promise.all(trade.teams.map(async o => [o, s9(await teamDesigs(o).catch(() => ({})))])));
+  TRADE_SIM = { teams, key: `post|${key}` };
+  setRosterPatch(tradeRosterPatch(cur.leagueId, trade.legs));
+  const after = Object.fromEntries(await Promise.all(trade.teams.map(async o => [o, s9(await teamDesigs(o).catch(() => ({})))])));
+  const rosters = await get(`/v1/league/${cur.leagueId}/rosters`, []);
+  if (route().page !== 'tradesim') return;
+  const count = o => { const r = rosters.find(x => x.owner_id === o); return r ? (r.players ?? []).filter(p => !(r.taxi ?? []).includes(p)).length : 0; };
+  const chip = (pid, cls) => `<span class="ts-p ${cls}"><img src="${playerPhoto(pid)}" alt="" loading="lazy" onerror="this.remove()">${esc(pname(pid))}</span>`;
+  const cards = trade.teams.map(o => {
+    const inS9 = [...after[o]].filter(p => !before[o].has(p)), outS9 = [...before[o]].filter(p => !after[o].has(p));
+    const gets = trade.legs.filter(l => l.to === o), sends = trade.legs.filter(l => l.from === o);
+    const n = count(o);
+    return `<div class="ts-team">
+      <h3>${esc(teamName(o, cur.season))} <small>${esc(name(o))}</small></h3>
+      <p><span class="ts-l">Gets</span>${gets.length ? gets.map(l => esc(legName(l.id))).join(', ') : 'Nothing'}</p>
+      <p><span class="ts-l">Sends</span>${sends.length ? sends.map(l => esc(legName(l.id))).join(', ') : 'Nothing'}</p>
+      <p><span class="ts-l">Starting 9</span>${inS9.length || outS9.length ? `${inS9.map(p => chip(p, 'in')).join('')}${outS9.map(p => chip(p, 'out')).join('')}` : 'No change'}</p>
+      <p><span class="ts-l">Roster</span>${n} / ${ROSTER_LIMIT}${n > ROSTER_LIMIT ? ` <b class="ts-over">${n - ROSTER_LIMIT} over the limit</b>` : ''} <small>(taxi not counted)</small></p>
+    </div>`;
+  }).join('');
+  body.innerHTML = `
+    ${betaCard('The trade, done', `<div class="ts-teams">${cards}</div>
+      <p class="desk-fine">Starting 9 = the automatic one, worked out again on each team’s new roster (green = moves into it, red = drops out); the teams’ own saved depth charts are set aside here. Players keep their spot: taxi players go to the new team’s taxi, IR to IR, everyone else to the bench. Picks change hands but don’t show on Rosters. Pick any team below to see its roster.</p>`, { cls: 'ts-sum' })}
+    <div id="ts-ros"></div>`;
+  const box = $('#ts-ros', body);
+  if (step === 'advanced') await renderAdvancedPage(box, params);
+  else await renderBreakdown(box, params);
 }
 
 async function renderTrades(body, params) {
@@ -14284,7 +14448,9 @@ function render() {
   const { page, sub, params } = route();
   clearInterval(HYPE_TIMER);
   // Leaving the section locks it again, except for a trip that carries a way back into it (2K Transactions links).
-  if (page !== 'commish' && page !== 'mygm' && page !== 'mygmplus' && !/^#\/(commish|mygm)/.test(params.get('ret') ?? '')) { COMMISH_OPEN = false; cmFlag(false); } // My Desk links carry a way back into MyGM / MyGM+
+  // Rosters after trade sandbox: leaving its page drops the traded rosters + every setting changed inside it.
+  if (page !== 'tradesim' && (GM_SANDBOX || TRADE_SIM)) { GM_SANDBOX = null; TRADE_SIM = null; setRosterPatch(null); }
+  if (page !== 'commish' && page !== 'mygm' && page !== 'mygmplus' && page !== 'tradesim' && !/^#\/(commish|mygm|tradesim)/.test(params.get('ret') ?? '')) { COMMISH_OPEN = false; cmFlag(false); } // My Desk links carry a way back into MyGM / MyGM+
   $('#dk-tip')?.classList.remove('on');
   renderSidebar(page);
   const main = $('#main');
@@ -14295,6 +14461,7 @@ function render() {
   else if (page === 'awards') renderAwards(main);
   else if (page === 'players') renderPlayers(main, params);
   else if (page === 'commish') renderCommish(main, params);
+  else if (page === 'tradesim') renderTradeSim(main, params); // Rosters after trade sandbox (Test feature, Dec 28 2026)
   else if (page === 'mygm' || page === 'mygmplus') renderMyGM(main, params); // MyGM+ = the same tabs, full features (Nov 9 2026)
   else if (page === 'records') renderRecordBook(main, sub, params);
   else if (page === 'power') renderPower(main, params);

@@ -38,15 +38,22 @@ const ctToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chic
 
 const API = 'https://api.sleeper.com';
 const CACHE = {};
+// ROSTERS AFTER TRADE (owner, Dec 28 2026; Test features sandbox): while the sandbox page is open, setRosterPatch(fn)
+// makes every read of the CURRENT league's rosters return fn(copy) = the rosters with the trade applied. The real
+// Sleeper answer stays in the cache untouched, so leaving the sandbox (setRosterPatch(null)) shows the real rosters again.
+let ROSTER_PATCH = null;
+export const setRosterPatch = fn => { ROSTER_PATCH = fn; };
+const patched = (path, data) => (ROSTER_PATCH && /^\/v1\/league\/[^/?]+\/rosters$/.test(path) && Array.isArray(data) ? ROSTER_PATCH(path, data) : data);
+
 export async function get(path, fallback) {
   const hit = CACHE[path];
-  if (hit && Date.now() - hit.at < 120_000) return hit.data;
+  if (hit && Date.now() - hit.at < 120_000) return patched(path, hit.data);
   try {
     const res = await fetch(`${API}${path}${path.includes('?') ? '&' : '?'}t=${Date.now()}`);
     if (!res.ok) return fallback;
     const data = await res.json();
     CACHE[path] = { at: Date.now(), data };
-    return data;
+    return patched(path, data);
   } catch {
     return fallback;
   }

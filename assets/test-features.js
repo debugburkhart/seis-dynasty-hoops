@@ -26,6 +26,9 @@ export const TEST_FEATURES = [
   { id: 'contracts', label: 'Contract Sandbox', since: '2026-11-07' },
   // Locked by Slot (owner, Dec 1 2026): every player ever locked, his locked points per lineup slot (PG ... UTIL), Rosters' lists.
   { id: 'lockslots', label: 'Locked by Slot', since: '2026-12-01' },
+  // Rosters after trade (owner, Dec 28 2026): the trade evaluator, then MyGM+'s Rosters with the trade done. A sandbox:
+  // nothing in it is saved or sent (own page #/tradesim; this tab forwards there).
+  { id: 'tradesim', label: 'Rosters after trade', since: '2026-12-28' },
 ];
 
 export const BETA = '<span class="gm-beta">Beta</span>';
@@ -48,5 +51,7 @@ export function betaCard(title, body, opts = {}) {
 // MyGM+ (owner, Nov 9 2026): the commish's full-featured copy of MyGM (#/mygmplus). MyGM (#/mygm) will be trimmed for
 // release to every manager; both run the same tabs. Links inside the tabs use mygmBase() so they stay on the page
 // that's open. isMyGMPlus() lets a tab show extra things only in MyGM+ later.
-export const isMyGMPlus = () => location.hash.startsWith('#/mygmplus');
-export const mygmBase = () => (isMyGMPlus() ? '#/mygmplus' : '#/mygm');
+// Rosters after trade (#/tradesim, Dec 28 2026) = a sandbox copy of MyGM+'s Rosters: links stay inside it.
+export const isTradeSim = () => location.hash.startsWith('#/tradesim');
+export const isMyGMPlus = () => location.hash.startsWith('#/mygmplus') || isTradeSim();
+export const mygmBase = () => (isTradeSim() ? '#/tradesim' : isMyGMPlus() ? '#/mygmplus' : '#/mygm');
