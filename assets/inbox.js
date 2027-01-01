@@ -37,7 +37,7 @@ const TYPE = Object.fromEntries(INBOX_TYPES.map(t => [t[0], t]));
 const FOLDERS = [['inbox', 'Inbox'], ['fav', 'Favorites'], ['archive', 'Archive']];
 
 // UI memory for the visit (folder, contact filter, open message, phone reader open).
-const IB = { folder: 'inbox', from: 'all', sel: null, reading: false, page: 'mail', q: '' };
+const IB = { folder: 'inbox', from: 'all', sel: null, reading: false, page: 'mail', q: '', cnt: false }; // cnt = email count shown (owner, Dec 31 2026: tucked behind a toggle)
 const fold = x => String(x ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 // A player row for message bodies: { photo, name, meta, right, lines: [html], href }. Lines are already escaped html.
@@ -116,7 +116,7 @@ export function renderInbox(host, msgs, h) {
 
     const rail = `<nav class="ib-rail" aria-label="Mail folders">
       <div class="ib-me"><b>${h.esc(h.team)}</b><small>Inbox</small></div>
-      ${FOLDERS.map(([id, l]) => `<button type="button" class="ib-f${IB.page === 'mail' && IB.folder === id ? ' on' : ''}" data-folder="${id}"><span>${l}</span>${id === 'inbox' && unread(id) ? `<b>${unread(id)}</b>` : id === 'archive' ? '' : `<i>${total(id)}</i>`}</button>`).join('')}
+      ${FOLDERS.map(([id, l]) => `<button type="button" class="ib-f${IB.page === 'mail' && IB.folder === id ? ' on' : ''}" data-folder="${id}"><span>${l}</span>${id === 'inbox' ? (unread(id) ? `<b title="Unread">${unread(id)}</b>` : '') : id === 'fav' ? `<i title="Favorited emails">${total(id)}</i>` : ''}</button>`).join('')}
       <div class="ib-rail-h">Contacts</div>
       ${Object.entries(CONTACTS).map(([id, c]) => {
         const n = live.filter(m => m.from === id && inFolder(m, IB.folder) && !isRead(m)).length;
@@ -150,7 +150,7 @@ export function renderInbox(host, msgs, h) {
     const fname = FOLDERS.find(f => f[0] === IB.folder)[1];
     const listHtml = `<section class="ib-list" aria-label="${fname}">
       <header class="ib-lh"><h2>${IB.from === 'all' ? fname : CONTACTS[IB.from].name}</h2>
-        <span class="ib-lh-n">${IB.q.trim() ? `${list.length} match${list.length === 1 ? '' : 'es'}` : IB.folder === 'archive' ? `Emails archive themselves after ${ARCHIVE_DAYS / 7} weeks` : `${list.length} email${list.length === 1 ? '' : 's'}`}${list.some(m => !isRead(m)) ? ` · ${list.filter(m => !isRead(m)).length} unread` : ''}</span>
+        ${IB.q.trim() ? `<span class="ib-lh-n">${list.length} match${list.length === 1 ? '' : 'es'}</span>` : `<button type="button" class="ib-cnt${IB.cnt ? ' on' : ''}" data-cnt aria-expanded="${IB.cnt}" aria-label="${IB.cnt ? 'Hide' : 'Show'} the email count" title="${IB.cnt ? 'Hide' : 'Show'} the email count"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>${IB.cnt ? `<span class="ib-lh-n">${IB.folder === 'archive' ? `${list.length} archived · emails archive themselves after ${ARCHIVE_DAYS / 7} weeks` : `${list.length} email${list.length === 1 ? '' : 's'}`}${list.some(m => !isRead(m)) ? ` · ${list.filter(m => !isRead(m)).length} unread` : ''}</span>` : ''}</button>`}
         ${list.some(m => !isRead(m)) ? '<button type="button" class="ib-allread" data-allread>Mark all read</button>' : ''}
         <form class="ib-search" role="search" onsubmit="return false"><input type="search" id="ib-q" value="${h.esc(IB.q)}" placeholder="Search ${fname.toLowerCase()}" aria-label="Search ${fname.toLowerCase()}" autocomplete="off" enterkeyhint="search">${IB.q ? '<button type="button" class="ib-qx" data-qclear aria-label="Clear search">×</button>' : ''}</form></header>
       <div class="ib-chips">${['all', ...Object.keys(CONTACTS)].map(id => `<button type="button" class="ib-chip${IB.from === id ? ' on' : ''}" data-from="${id}">${id === 'all' ? 'Everyone' : CONTACTS[id].name}</button>`).join('')}</div>
@@ -208,6 +208,7 @@ export function renderInbox(host, msgs, h) {
       IB.reading = false;
     }
     else if ('unread' in d && sel) { set(sel, { r: 0 }); IB.reading = false; }
+    else if ('cnt' in d) IB.cnt = !IB.cnt;
     else if ('qclear' in d) { IB.q = ''; IB.sel = null; draw(); host.querySelector('#ib-q')?.focus(); return; }
     else if ('allread' in d) { for (const m of listed()) st.s[m.id] = { ...(st.s[m.id] ?? {}), r: 1 }; save(); }
     else return;

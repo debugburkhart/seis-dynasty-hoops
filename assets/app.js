@@ -34,7 +34,7 @@ import { playerTrades, tradeTree } from './tradetree.js';
 import { benchDates, chicagoDate, hintsFor, lawFor, lawMarks, lawPoints, lineupGames, loadLockDocs, lockDocId, weekBoxes } from './locks.js';
 import { planWeek } from './wsp.js';
 import { pRow, renderInbox } from './inbox.js';
-import { betaCard, isMyGMPlus, isTestTab, isTradeSim, mygmBase, testTabs } from './test-features.js';
+import { BETA, betaCard, isMyGMPlus, isTestTab, isTradeSim, mygmBase, testTabs } from './test-features.js';
 import { dvpChips, renderDefense } from './defense-ui.js';
 import { renderLockSlots } from './lockslots-ui.js';
 import { renderAdvanced } from './advstats-ui.js';
@@ -48,11 +48,11 @@ import { DEPTH_POS, espnDepthChart, fpgRanks, leagueTradeBlock, loadLgs, lgsCoun
 const NAV = [
   { title: 'Now', items: [['home', 'Home', 'home'], ['standings', 'Standings', 'list'], ['transactions', 'Transactions', 'swap'], ['rules', 'Rulebook', 'rulebook']] },
   { title: 'In Season', items: [['mygm', 'MyGM', 'clipboard'], ['props', 'Weekly Props', 'ticket'], ['trade-court', 'Trade Court', 'scale'], ['power', 'Power Rankings', 'gauge'], ['hype', 'Matchup Hype', 'bolt']] },
-  { title: 'Hall of Fame', items: [['awards', 'Awards', 'trophy'], ['records', 'Record Book', 'book'], ['players', 'Player Index', 'users'], ['timeline', 'Timeline', 'clock'], ['rivalry', 'Rivalry', 'swords']] },
+  { title: 'Hall of Fame', items: [['awards', 'Awards', 'trophy'], ['records', 'Record Book', 'book'], ['players', 'Player Index', 'users'], ['timeline', 'Timeline', 'clock'], ['rivalry', 'Rivalry', 'swords'], ['trade-trees', 'Trade Trees', 'tree']] },
   { title: 'Draft Kit', items: [['draft-history', 'Draft History', 'history'], ['future-drafts', 'Future Drafts', 'calendar'], ['draft-grades', 'Draft Grades', 'cap']] },
 ];
-const BETA_NAV = new Set(['mygm']); // nav items still tagged Beta (MyGM opened to every manager Dec 4 2026)
-const READY = new Set(['home', 'mygm','props', 'trade-court', 'rules', 'timeline', 'rivalry', 'records', 'power', 'hype', 'standings', 'transactions', 'awards', 'players', 'draft-history', 'future-drafts', 'draft-grades']);
+const BETA_NAV = new Set(['mygm', 'trade-trees']); // nav items still tagged Beta (MyGM opened to every manager Dec 4 2026; Trade Trees left Test features for Hall of Fame Dec 31 2026)
+const READY = new Set(['home', 'mygm','props', 'trade-court', 'rules', 'timeline', 'rivalry', 'trade-trees', 'records', 'power', 'hype', 'standings', 'transactions', 'awards', 'players', 'draft-history', 'future-drafts', 'draft-grades']);
 const DEFAULT_PAGE = 'home';
 
 const ICONS = {
@@ -765,6 +765,30 @@ function personalBests(owner) {
 }
 const ordinal = n => { const v = n % 100; return `${n}${v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`; };
 const recHref = (cat, title, owner) => `#/records/${cat}?${new URLSearchParams({ rec: slug(title), manager: owner })}`;
+// LEAGUE RECORDS ON THE ROSTERS CARD (owner, Dec 31 2026: "list the rank and stat they are for any relevant records around the
+// league, list all to start"): every all-time Record Book board (all seasons, all game types) with a ranked row for this
+// player (records.js player rows carry pid), every entry listed with its rank, number and context. Boards ordered by his best
+// rank. Cached per player until DATA changes.
+const PLAYER_RECS = new Map();
+function playerRecords(pid) {
+  const key = `${pid}|${DATA.builtAt ?? DATA.at ?? ''}`;
+  if (PLAYER_RECS.has(key)) return PLAYER_RECS.get(key);
+  const recs = recordsFor('all', 'all');
+  const out = [];
+  for (const cat of CATEGORIES) {
+    for (const r of recs[cat.id] ?? []) {
+      if (!recordVisible(r, {})) continue;
+      const all = r.rows.filter(x => x.pid === pid && x.rank !== '–').sort((a, b) => a.rank - b.rank);
+      // Owner, Dec 31 2026: every entry he has in the top 10 (boards where a player can appear more than once), else only his best.
+      const top = all.filter(x => x.rank <= (r.limit ?? 10));
+      const mine = top.length ? top : all.slice(0, 1);
+      if (mine.length) out.push({ cat, r, mine, n: r.rows.filter(x => x.rank !== '–').length });
+    }
+  }
+  out.sort((a, b) => a.mine[0].rank - b.mine[0].rank || CATEGORIES.indexOf(a.cat) - CATEGORIES.indexOf(b.cat));
+  PLAYER_RECS.set(key, out);
+  return out;
+}
 
 // ---------- Record Book filters ----------
 
@@ -2599,6 +2623,13 @@ function renderCommish(main, params) {
     location.replace(`#/mygm?${q}`);
     return;
   }
+  // Trade Trees moved to its own Hall of Fame page (owner, Dec 31 2026): old office links forward, other params kept.
+  if (params.get('tab') === 'tradetree') {
+    const q = new URLSearchParams(params);
+    q.delete('tab');
+    location.replace(`#/trade-trees${q.size ? `?${q}` : ''}`);
+    return;
+  }
   // Contracts,2K breakdown (= Rosters), Assistant Coach and Depth Chart moved to MyGM (owner, Nov 8 2026): old links forward.
   if (MYGM_IDS[params.get('tab')]) {
     const q = new URLSearchParams(params);
@@ -2726,7 +2757,7 @@ function renderCommish(main, params) {
     done.insertAdjacentHTML('afterbegin', `<span class="cmx-done" role="status">${e.target.value === 'archive' ? 'Moved to archive' : `Restored to ${esc(groupOf(tab))}`}</span>`);
   });
   main.querySelector('.cmx-rail').addEventListener('toggle', e => { if (e.target.matches('.cmx-arch')) CMX_ARCH_OPEN = e.target.open; }, true);
-  const show = { brief: renderBriefing, coach: renderCoach, dynasty: renderDynasty, prospects: renderProspects, draftscout: renderDraftScout, tracker: renderTracker, trades: renderTrades, managers: renderManagers, scout: renderScouting, waivers: renderWaivers, playoffs: renderPlayoffs, recap: renderRecap, picks: renderPicks, races: renderRaces, hype: renderEarlyHype, wager: renderWagerAdmin, props: renderPropsAdmin, health: renderHealth, breakdown: renderBreakdown, injuries: renderInjuryReport, reports: renderReports, depth: renderDepth, devdash: renderDevDash, defense: renderDefensePage,tradetree: renderTradeTree, lockcard: renderLockCard, advanced: renderAdvancedPage, cards: renderReportCards, contracts: renderContractsPage, sleeper: renderSleeperPage, lockslots: renderLockSlotsPage, tradesim: async () => { location.replace('#/tradesim'); } }[tab];
+  const show = { brief: renderBriefing, coach: renderCoach, dynasty: renderDynasty, prospects: renderProspects, draftscout: renderDraftScout, tracker: renderTracker, trades: renderTrades, managers: renderManagers, scout: renderScouting, waivers: renderWaivers, playoffs: renderPlayoffs, recap: renderRecap, picks: renderPicks, races: renderRaces, hype: renderEarlyHype, wager: renderWagerAdmin, props: renderPropsAdmin, health: renderHealth, breakdown: renderBreakdown, injuries: renderInjuryReport, reports: renderReports, depth: renderDepth, devdash: renderDevDash, defense: renderDefensePage, lockcard: renderLockCard, advanced: renderAdvancedPage, cards: renderReportCards, contracts: renderContractsPage, sleeper: renderSleeperPage, lockslots: renderLockSlotsPage, tradesim: async () => { location.replace('#/tradesim'); } }[tab];
   CM_REDRAW = () => show(body, params).catch(() => {});
   show(body, params).catch(err => {
     body.innerHTML = `<section class="card"><p class="empty">Couldn’t load this report: ${esc(err.message)}</p></section>`;
@@ -3068,7 +3099,7 @@ async function renderTrophyRoom(body, params, { inDesk = false } = {}) {
 // TRADE TREES (owner, Nov 2 2026; logic in tradetree.js): pick a trade (Trade Court case, or any player's trades) and
 // follow what each team got through every move after it. Owner's choices: both sides of the trade, all the way down
 // (first 2 levels open, deeper ones folded), every node = locked points that team got from it + how it ended; Test
-// features only for now (the 2K card's Transactions card links here; no links from public pages yet).
+// features at first; a public Hall of Fame page #/trade-trees since Dec 31 2026 (owner; Beta tag in the sidebar).
 // ?case=N (or ?tx=index) = the tree, ?p=pid = a player's trades + his nodes highlighted and unfolded, ?season= = case
 // list season, ?back/backl = a back pill (like the 2K page).
 async function renderTradeTree(body, params) {
@@ -3076,7 +3107,7 @@ async function renderTradeTree(body, params) {
   const cases = courtCases();
   const cur = DATA.seasons.at(-1);
   const self = location.hash;
-  const here = q => `#/commish?${new URLSearchParams({ tab: 'tradetree', ...q })}`;
+  const here = q => `#/trade-trees?${new URLSearchParams(q)}`;
   const back = params.get('back')?.startsWith('#/') ? { back: params.get('back'), backl: params.get('backl') || 'previous page' } : null;
   const keep = back ?? {};
   const c = params.get('case') ? cases.find(x => String(x.no) === params.get('case'))
@@ -3084,7 +3115,7 @@ async function renderTradeTree(body, params) {
   const pid = DATA.players?.[params.get('p')] ? params.get('p') : null;
   const seasons = [...new Set(cases.map(x => x.s))].sort().reverse();
   const season = c?.s ?? (seasons.includes(params.get('season')) ? params.get('season') : seasons[0]);
-  body.innerHTML = '<div class="loading">Reading today’s rosters from Sleeper…</div>';
+  body.innerHTML = '<div class="page"><div class="loading">Reading today’s rosters from Sleeper…</div></div>';
   const rosters = await get(`/v1/league/${cur.leagueId}/rosters`, null);
   const onRoster = {};
   for (const r of rosters ?? []) for (const x of [...(r.players ?? []), ...(r.taxi ?? []), ...(r.reserve ?? [])]) onRoster[x] = r.owner_id;
@@ -3101,8 +3132,10 @@ async function renderTradeTree(body, params) {
     return `${p.season} ${ord(p.round)}${orig ? ` (${esc(name(orig))}’s)` : ''}`;
   };
   const sides = cs => cs.sides.map(sd => esc(name(sd.o))).join(' <i class="tt-swap">⇄</i> ');
-  const caseRow = (cs, extra = '') => `<a class="tt-case${c?.no === cs.no ? ' on' : ''}" href="${esc(here({ case: cs.no, ...(pid ? { p: pid } : {}), ...keep }))}">
-      <b>Case ${caseNo(cs.no)}</b><span>${sides(cs)}</span><small>${esc(fmt(cs.ts))} · Week ${cs.w}${cs.owners.length > 2 ? ' · 3-team' : ''}${extra}</small></a>`;
+  // REDESIGN (owner, Dec 31 2026): case rows = docket lines with the managers' avatars (like Trade Court's docket).
+  const caseRow = (cs, extra = '') => `<a class="tt-case ttx-case${c?.no === cs.no ? ' on' : ''}" href="${esc(here({ case: cs.no, ...(pid ? { p: pid } : {}), ...keep }))}">
+      <b class="ttx-no">${caseNo(cs.no)}</b><span class="ttx-avs">${cs.owners.map(o => ownerAv(o, 'ttx-av')).join('')}</span>
+      <span class="ttx-cw"><span>${sides(cs)}</span><small>${esc(fmt(cs.ts))} · Week ${cs.w}${cs.owners.length > 2 ? ' · 3-team' : ''}${extra}</small></span></a>`;
 
   // Finder: player search (anyone ever in a trade, or a pick that became him), his trades, every case by season.
   const traded = new Set();
@@ -3110,16 +3143,17 @@ async function renderTradeTree(body, params) {
   for (const u of Object.values(fo.pickUse ?? {})) if (u.pid && cases.some(cs => cs.sides.some(sd => sd.picks.some(p => fo.pickUse[`${p.season}|${p.round}|${p.orig}`] === u)))) traded.add(u.pid);
   const pool = [...traded].map(x => [x, pn(x), bkFold(pn(x))]).sort((a, b) => a[1].localeCompare(b[1]));
   const mine = pid ? playerTrades(DATA, fo, pid) : [];
-  const finder = betaCard('Find a trade', `
+  const finder = `<section class="hx-sec ttx-find" id="tt-finder">
+    <div class="hx-head"><h2>Find a trade ${BETA}</h2></div>
     <div class="tt-find">
-      <input type="search" class="tt-q" placeholder="Search a player…" aria-label="Search a player" autocomplete="off">
+      <input type="search" class="tt-q" placeholder="Search a player who was traded" aria-label="Search a player" autocomplete="off">
       <div class="tt-hits" hidden></div>
     </div>
-    ${pid ? `<h3 class="tt-h">${esc(pn(pid))}’s trades (${mine.length})</h3>
+    ${pid ? `<h3 class="ttx-h">${esc(pn(pid))}’s trades <small>${mine.length}</small></h3>
       <div class="tt-cases">${mine.map(m => { const cs = caseOf(m.tx); return cs ? caseRow(cs, ` · ${m.pick ? `as the ${pickName(m.pick, m.s)} pick, to ` : 'to '}${esc(name(m.to))}`) : ''; }).join('') || '<p class="empty">Never traded.</p>'}</div>` : ''}
-    <h3 class="tt-h">Every trade · ${seasonSpan(season)}</h3>
-    <nav class="st-tabs tt-seasons">${seasons.map(s => `<a class="${s === season ? 'on' : ''}" href="${esc(here({ season: s, ...(pid ? { p: pid } : {}), ...keep }))}">${seasonSpan(s)}</a>`).join('')}</nav>
-    <div class="tt-cases">${cases.filter(cs => cs.s === season).reverse().map(cs => caseRow(cs)).join('')}</div>`, { id: 'tt-finder' });
+    <h3 class="ttx-h">Every trade <small>${cases.filter(cs => cs.s === season).length} in ${seasonSpan(season)}</small></h3>
+    <nav class="ttx-seasons" aria-label="Season">${seasons.map(s => `<a class="${s === season ? 'on' : ''}" href="${esc(here({ season: s, ...(pid ? { p: pid } : {}), ...keep }))}">${seasonSpan(s)}</a>`).join('')}</nav>
+    <div class="tt-cases">${cases.filter(cs => cs.s === season).reverse().map(cs => caseRow(cs)).join('')}</div></section>`;
 
   let treeCard = '';
   if (c) {
@@ -3167,7 +3201,7 @@ async function renderTradeTree(body, params) {
       const until = n.exit.during ? 'the draft' : n.exit.ts ? esc(fmt(n.exit.ts)) : ['held', 'unused'].includes(n.exit.kind) ? 'today' : '?';
       const held = isP ? `With ${esc(teamName(n.o, n.start ? String(Math.floor(n.start / 100)) : c.s))} ${esc(fmt(n.ts))} – ${until} · ${n.weeks} start${n.weeks === 1 ? '' : 's'}`
         : `Held ${esc(fmt(n.ts))} – ${until}`;
-      const row = `<div class="tt-row${isP && n.pid === pid ? ' tt-me' : ''}">
+      const row = `<div class="tt-row ttx-k-${cls}${isP && n.pid === pid ? ' tt-me' : ''}">
         ${isP ? `<img class="tt-photo" src="${esc(playerPhoto(DATA, n.pid))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span class="tt-pick">R${n.round}</span>`}
         <div class="tt-main">
           <div class="tt-name">${isP ? `${pLink(n.pid)}<small>${esc([p?.pos, p?.t].filter(Boolean).join(' · '))}</small>${n.again ? '<em class="tt-again">Back again</em>' : ''}` : `<b>${n.season} ${ord(n.round)}-round pick</b>${(o => (o ? `<small>Originally ${esc(name(o))}’s</small>` : ''))(pickOwner(n.season, n.orig, c.s))}`}</div>
@@ -3183,26 +3217,61 @@ async function renderTradeTree(body, params) {
     const ranked = [...tree.sides].sort((a, b) => b.total - a.total);
     const lead = ranked[0].total === ranked[1].total ? 'Dead even so far'
       : `${esc(name(ranked[0].o))} leads by ${num(ranked[0].total - ranked[1].total)}${tree.sides.length > 2 ? ` over ${esc(name(ranked[1].o))}` : ''} so far`;
-    treeCard = betaCard(`Case ${caseNo(c.no)} trade tree`, `
-      <p class="tt-sub">${esc(fmt(c.ts))} · ${seasonSpan(c.s)} week ${c.w}${c.owners.length > 2 ? ' · 3-team trade' : ''} ·
-        <a href="${esc(courtLink(c))}">${icon('scale')} Trade Court</a> · <a href="${esc(`#/rivalry?${new URLSearchParams({ a: c.owners[0], b: c.owners[1], trade: c.tx, ret: self, retl: 'Back to Trade Tree' })}`)}">${icon('swap')} Full trade</a></p>
-      <div class="tt-score tt-n${tree.sides.length}">${tree.sides.map(sd => `
-        <div class="tt-team${sd.total === top && ranked[0].total !== ranked[1].total ? ' lead' : ''}">
-          <small>${esc(teamName(sd.o, c.s))}</small><b>${esc(name(sd.o))}</b>
-          <strong>${num(sd.total)}</strong><span>locked points from the tree${sd.live ? ' · still growing' : ''}</span>
-        </div>`).join('')}</div>
-      <p class="tt-lead">${lead}.</p>
-      ${tree.sides.map(sd => `
-        <section class="tt-side">
-          <h3><span>${esc(name(sd.o))} got</span><small>${esc(teamName(sd.o, c.s))} · ${num(sd.total)}</small></h3>
+    // REDESIGN (owner, Dec 31 2026): navy header = the case as a scoreboard (one column per side: avatar, manager, team, the
+    // locked points that team's whole branch has produced, gold for the leader) + a bar split by each side's share; then each
+    // side's tree as a branch diagram in that side's color (blue / gold / teal, as on the Rivalry page).
+    const raw = tree.sides.reduce((t, sd) => t + sd.total, 0), sum = raw || 1;
+    const even = ranked[0].total === ranked[1].total;
+    const hero = `<section class="hx-hero ttx-hero" id="tt-tree">
+      <div class="hx-hero-in">
+        <div class="hx-top"><h1 class="hx-h1">Case ${caseNo(c.no)} ${BETA}</h1>
+          <p class="hx-sub tt-sub">${esc(fmt(c.ts))} · ${seasonSpan(c.s)} week ${c.w}${c.owners.length > 2 ? ' · 3-team trade' : ''}</p></div>
+        <div class="ttx-sides ttx-n${tree.sides.length}">${tree.sides.map((sd, i) => `
+          <div class="ttx-side ttx-c${i}${sd.total === top && !even ? ' lead' : ''}">
+            ${ownerAv(sd.o, 'ttx-hav')}
+            <div class="ttx-who"><b>${esc(name(sd.o))}</b><small>${esc(teamName(sd.o, c.s))}</small></div>
+            <div class="ttx-tot"><strong>${num(sd.total)}</strong><small>locked${sd.live ? ', still growing' : ''}</small></div>
+          </div>`).join('')}</div>
+        <div class="ttx-split${raw ? '' : ' ttx-none'}" role="img" aria-label="Share of the tree's locked points">${tree.sides.map((sd, i) => `<span class="ttx-c${i}" style="flex-grow:${raw ? Math.max(sd.total, sum * 0.01) : 1}"></span>`).join('')}</div>
+        <div class="ttx-foot"><p class="ttx-lead">${lead}.</p>
+          <p class="ttx-links"><a href="${esc(courtLink(c))}">${icon('scale')} Trade Court case</a><a href="${esc(`#/rivalry?${new URLSearchParams({ a: c.owners[0], b: c.owners[1], trade: c.tx, ret: self, retl: 'Back to Trade Tree' })}`)}">${icon('swap')} Full trade</a></p></div>
+      </div>
+    </section>`;
+    treeCard = { hero, body: `${tree.sides.map((sd, i) => `
+        <section class="tt-side ttx-branch ttx-c${i}">
+          <div class="ttx-bhead">${ownerAv(sd.o, 'ttx-bav')}<h2>${esc(name(sd.o))} got</h2><span>${num(sd.total)} <small>locked</small></span></div>
           <ul class="tt-tree">${sd.got.map(nodeHtml).join('') || '<li class="tt-node"><p class="empty">Nothing.</p></li>'}</ul>
         </section>`).join('')}
-      <p class="cm-rule">Each branch stays with that team: what it got, then what it got back when it traded that away, and so on. Locked = Front Office locked points while that team had him (finished weeks; a pick = the player it became). Branch = that node plus everything below it. Two players sent in the same later deal share its return (listed under the first). Leaves: dropped, on the roster today (live Sleeper rosters) or a pick not used yet.</p>`, { id: 'tt-tree' });
+      <details class="ttx-how"><summary>How trade trees work</summary><p>Each branch stays with that team: what it got, then what it got back when it traded that away, and so on. Locked = Front Office locked points while that team had him (finished weeks; a pick = the player it became). Branch = that node plus everything below it. Two players sent in the same later deal share its return (listed under the first). A branch ends when a player is dropped, is still on the roster today (live Sleeper rosters) or a pick hasn’t been used yet.</p>
+        <p class="ttx-key"><span class="ttx-k-trade">Traded on</span><span class="ttx-k-held">On the roster / not used</span><span class="ttx-k-draft">Drafted</span><span class="ttx-k-drop">Dropped or gone</span></p></details>` };
   }
 
-  body.innerHTML = `<div class="gm-page tt">
+  // No case picked: the header is the trade log as a scoreboard.
+  const noCase = () => {
+    const three = cases.filter(cs => cs.owners.length > 2).length;
+    const counts = {};
+    for (const cs of cases) for (const o of cs.owners) counts[o] = (counts[o] ?? 0) + 1;
+    const busiest = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    return `<section class="hx-hero ttx-hero" id="tt-tree">
+      <div class="hx-hero-in">
+        <div class="hx-top"><h1 class="hx-h1">Trade trees ${BETA}</h1>
+          <p class="hx-sub">Pick a trade to follow everything each team got from it, through every move after.</p></div>
+        <div class="txx-board ttx-board">
+          <div class="txx-stat"><span>Trades</span><b>${cases.length}</b><small>since ${seasonSpan(seasons.at(-1))}</small></div>
+          <div class="txx-stat"><span>3-team trades</span><b>${three}</b></div>
+          <div class="txx-stat"><span>This season</span><b>${cases.filter(cs => cs.s === seasons[0]).length}</b><small>${seasonSpan(seasons[0])}</small></div>
+          <div class="txx-stat"><span>Most trades</span><b>${busiest?.[1] ?? 0}</b><small>${busiest ? `${ownerAv(busiest[0], 'txx-mav')}${esc(name(busiest[0]))}` : ''}</small></div>
+        </div>
+      </div></section>`;
+  };
+
+  body.innerHTML = `<div class="page page-wide gm-page tt ttx">
     ${back ? `<a class="bk-back" href="${esc(back.back)}">← Back to ${esc(back.backl)}</a>` : ''}
-    ${treeCard}${finder}</div>`;
+    ${treeCard ? treeCard.hero : noCase()}
+    <div class="hx-grid ttx-grid">
+      ${treeCard ? `<div class="hx-col ttx-trees">${treeCard.body}</div>` : ''}
+      <div class="hx-col ttx-aside">${finder}</div>
+    </div></div>`;
   if (!rosters) $('#tt-tree .tt-sub', body)?.insertAdjacentHTML('afterend', '<p class="cm-rule">Couldn’t read today’s rosters from Sleeper: “on the roster” uses last night’s data.</p>');
   // Search: filter as you type, no re-render.
   const q = $('.tt-q', body), hits = $('.tt-hits', body);
@@ -4215,6 +4284,77 @@ function sideScroll(wrap) {
   });
   sc.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); sc.scrollBy({ left: e.key === 'ArrowRight' ? 140 : -140, behavior: 'smooth' }); } });
   upd();
+  stickyHead(wrap, sc);
+}
+// FROZEN HEADER (owner, Dec 31 2026: "when I scroll down in rosters I need the headers to freeze and come down with me"): the table
+// scrolls sideways inside .bk-scroll, so a sticky <thead> can't follow the page. A copy of the header row (.bk-xhead, fixed) shows
+// once the real one scrolls off the top, under whatever is already stuck there (phone top bar, mini player bar, side-scroll bar),
+// with the same column widths and sideways position; a tap on a copied header sorts like the real one. Hidden past the table's end.
+function stickyHead(wrap, sc) {
+  const box = document.createElement('div');
+  box.className = sc.querySelector('table.bk-plain') ? 'bk-xhead light' : 'bk-xhead';
+  box.setAttribute('aria-hidden', 'true');
+  box.hidden = true;
+  wrap.appendChild(box);
+  let raf = 0, sig = '';
+  const build = () => {
+    const th = sc.querySelector('table thead');
+    if (!th) { box.innerHTML = ''; sig = ''; return; }
+    const ths = [...th.querySelectorAll('th')];
+    const s = th.innerHTML + '|' + ths.map(x => x.offsetWidth).join(',');
+    if (s === sig) return;
+    sig = s;
+    const t = document.createElement('table');
+    t.className = sc.querySelector('table').className;
+    t.removeAttribute('id');
+    const c = th.cloneNode(true);
+    [...c.querySelectorAll('th')].forEach((x, i) => { const w = ths[i].getBoundingClientRect().width; x.style.minWidth = x.style.maxWidth = x.style.width = `${w}px`; x.style.boxSizing = 'border-box'; x.dataset.xi = i; });
+    t.appendChild(c);
+    t.style.width = `${sc.querySelector('table').offsetWidth}px`;
+    box.replaceChildren(t);
+  };
+  const topLine = () => {
+    let y = 0;
+    for (const el of [document.querySelector('.topbar'), wrap.closest('.bk-page')?.querySelector('.bk-mhost.on .bk-mini'), wrap.querySelector('.bk-xbar:not([hidden])')]) {
+      if (!el) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (r.height && r.top <= y + 1) y = Math.max(y, r.bottom);
+    }
+    return y;
+  };
+  const place = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+    if (!sc.isConnected) { window.removeEventListener('scroll', place); window.removeEventListener('resize', place); box.remove(); return; }
+    const th = sc.querySelector('table thead');
+    if (!th) { box.hidden = true; return; }
+    const y = topLine(), hr = th.getBoundingClientRect(), tr = sc.getBoundingClientRect();
+    const show = hr.top < y && tr.bottom > y + hr.height * 2;
+    box.hidden = !show;
+    if (!show) return;
+    build();
+    box.style.top = `${y}px`;
+    box.style.left = `${tr.left}px`;
+    box.style.width = `${sc.clientWidth}px`;
+    box.scrollLeft = sc.scrollLeft;
+  }); };
+  window.addEventListener('scroll', place, { passive: true });
+  window.addEventListener('resize', place);
+  sc.addEventListener('scroll', place, { passive: true });
+  new MutationObserver(() => { sig = ''; place(); }).observe(sc, { childList: true, subtree: true });
+  // The mini player bar slides in / out without a scroll event: move under it when it does (after its 0.15 s slide).
+  const mh = wrap.closest('.bk-page')?.querySelector('.bk-mhost');
+  if (mh) new MutationObserver(() => { place(); setTimeout(place, 200); }).observe(mh, { attributes: true, attributeFilter: ['class'] });
+  box.addEventListener('click', e => {
+    const x = e.target.closest('th[data-xi]');
+    const real = x && sc.querySelectorAll('table thead th')[+x.dataset.xi];
+    if (!real) return;
+    const y = window.scrollY;
+    real.click();
+    // Keep the rows the owner was looking at: sorting redraws the table, so stay at the same page spot.
+    requestAnimationFrame(() => window.scrollTo(0, y));
+  });
+  place();
 }
 // RECENT FORM on the FP/G badge (owner, Nov 14 2026: the bottom line repeated the Avg badge's OVR rank; "go with recent form, last
 // 5 games"): average FP of his last L5_GAMES games played (newest in the game log's season; DNPs skipped) + ▲ / ▼ when it's
@@ -4789,7 +4929,8 @@ async function renderBreakdown(body, params) {
         const tab = BK.infoTab ?? 'over';
         const nNews = BK_NEWS[p.pid] ? (BK_NEWS[p.pid].news?.length ?? 0) + (BK_NEWS[p.pid].trade?.length ?? 0) : null;
         const dotNote = noteOf(p.pid) || tagsOf(p.pid).length;
-        const tabs = [['over', 'Overview'], ['deal', 'Contract<span class="bk-itl"> &amp; draft</span>'], ['news', `News${nNews ? ` <small>${nNews}</small>` : ''}${p.injury || BK.espn[p.pid] ? ' <i class="bk-itab-dot bad" title="On the injury report"></i>' : ''}`], ['notes', `Notes<span class="bk-itl"> &amp; tags</span>${dotNote ? ' <i class="bk-itab-dot" title="You have notes or tags on him"></i>' : ''}`]];
+        const nRecs = playerRecords(p.pid).length;
+        const tabs = [['over', 'Overview'], ['deal', 'Contract<span class="bk-itl"> &amp; draft</span>'], ['news', `News${nNews ? ` <small>${nNews}</small>` : ''}${p.injury || BK.espn[p.pid] ? ' <i class="bk-itab-dot bad" title="On the injury report"></i>' : ''}`], ['recs', `Records${nRecs ? ` <small>${nRecs}</small>` : ''}`], ['notes', `Notes<span class="bk-itl"> &amp; tags</span>${dotNote ? ' <i class="bk-itab-dot" title="You have notes or tags on him"></i>' : ''}`]];
         BK.paneOpen = k => (k === tab ? '' : ' hidden');
         return `<div class="bk-itabs" role="tablist">${tabs.map(([k, label]) => `<button type="button" role="tab" data-itab="${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}">${label}</button>`).join('')}</div>`;
       })()}
@@ -4805,6 +4946,19 @@ async function renderBreakdown(body, params) {
         </div>
         <div class="bk-ipane" data-pane="news"${BK.paneOpen('news')}>
         ${newsBlock(p)}
+        </div>
+        <div class="bk-ipane" data-pane="recs"${BK.paneOpen('recs')}>
+        ${(() => {
+          const recs = playerRecords(p.pid);
+          if (!recs.length) return '<p class="bk-recnone">Not on any league Record Book board yet.</p>';
+          const back = `ret=${encodeURIComponent(location.hash)}&retl=${encodeURIComponent('Back to Rosters')}`;
+          const top = recs.filter(x => x.mine[0].rank === 1).length;
+          const groups = CATEGORIES.map(c => [c, recs.filter(x => x.cat === c)]).filter(([, l]) => l.length);
+          return `<p class="bk-recsum">On <b>${recs.length}</b> league record board${recs.length === 1 ? '' : 's'}${top ? ` · <b>No. 1</b> on ${top}` : ''} <small>(all-time Record Book, every season and game type: his entries in the top 10, else his best)</small></p>
+            ${groups.map(([c, l]) => `<div class="bk-recgrp"><h4>${esc(c.title)}</h4>${l.map(({ cat, r, mine, n }) => `<div class="bk-rec${r.bad ? ' bad' : ''}">
+              <a class="bk-rect" href="#/records/${cat.id}?rec=${slug(r.title)}&${back}">${esc(r.title)}</a>${r.bad ? ' <i class="bk-recdub">Dubious</i>' : ''}<small class="bk-recn">of ${n}</small>
+              <ul>${mine.map(x => `<li><b class="bk-recrk${x.rank === 1 ? ' r1' : x.rank <= 3 ? ' r3' : x.rank <= (r.limit ?? 10) ? ' r10' : ''}">${ordinal(x.rank)}</b><span class="bk-recv">${esc(String(x.display))}</span>${x.ctx ? `<small>${esc(x.ctx)}</small>` : ''}</li>`).join('')}</ul></div>`).join('')}</div>`).join('')}`;
+        })()}
         </div>
         <div class="bk-ipane" data-pane="notes"${BK.paneOpen('notes')}>
         <div class="bk-note">
@@ -4980,9 +5134,14 @@ async function renderBreakdown(body, params) {
       const cols = [...order].reverse().map(s => {
         const gs = games[order.indexOf(s)].filter(g => !g.dnp);
         if (!gs.length) return null;
-        const by = new Map();
-        for (const g of gs) { const o = ownerAtWeek(stints, Number(s) * 100 + Number(g.week)) ?? ''; by.set(o, (by.get(o) ?? 0) + 1); }
-        return { s, fpg: averages(totalOf(gs)).fp, gp: gs.length, segs: [...by].map(([o, n]) => ({ o, n })) };
+        // Time order, left to right (owner, Dec 31 2026: "my color should be on the right ... cronological order"): games
+        // oldest first, one segment per stretch with a team (leaves and comes back = two segments of that color).
+        const segs = [];
+        for (const g of [...gs].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
+          const o = ownerAtWeek(stints, Number(s) * 100 + Number(g.week)) ?? '';
+          if (segs.at(-1)?.o === o) segs.at(-1).n++; else segs.push({ o, n: 1 });
+        }
+        return { s, fpg: averages(totalOf(gs)).fp, gp: gs.length, segs };
       }).filter(Boolean);
       if (!cols.length) return '';
       const owners = [...new Set(cols.flatMap(c => c.segs.map(x => x.o)).filter(Boolean))];
@@ -5121,6 +5280,7 @@ async function renderBreakdown(body, params) {
       ${games.length > 10 ? `<button type="button" class="bk-more">${BK.logAll ? 'Show the last 10' : `Show all ${games.length} games`}</button>` : ''}
       ${Object.keys(locks).length || Object.keys(starts).length ? `<p class="bk-logkey"><span><i class="bk-key bk-key-lock"></i>${icon('lock')} Locked: the game his fantasy week counted</span><span><i class="bk-key bk-key-lgs"></i>League game start that wasn't his lock</span></p>` : ''}
       <div class="bk-slprow"><label class="bk-slptog"><input type="checkbox" data-slpc${slp ? ' checked' : ''}> Sleeper colors</label>${slp ? `<details class="bk-slphow"><summary><span class="bk-sc sg">good</span> <span class="bk-sc sy">average</span> <span class="bk-sc sr">poor</span> Sleeper's cutoffs</summary><p>Same cutoffs as the Sleeper app's game log (every position alike): ${SLP_CUTS_TXT}. Shooting and GS aren't colored in Sleeper either.</p></details>` : ''}</div>`;
+    stickyHead(box, $('.bk-scroll', box)); // frozen header, same as the roster table (owner, Dec 31 2026)
     $('.bk-more', box)?.addEventListener('click', () => { BK.logAll = !BK.logAll; log(p); });
     $('[data-slpc]', box)?.addEventListener('change', e => { gmSave('gm-bk-slpc', e.target.checked); log(p); });
     $('.bk-gchart svg', box)?.addEventListener('click', e => {
@@ -5848,7 +6008,7 @@ function playerMoves(p, pname, ret = null) {
       // What the team that gave him up received (in a 3-team deal that can come from either other team).
       e.more = [`${esc(teamName(from, t.s))} ${tradeReturn(t, from, pname).replace(/^Got back/, 'got back')}`];
       const [a, b] = [to, from];
-      e.links = `${c ? `<a href="#/trade-court?case=${c.no}${rq}">${icon('scale')} Trade Court · Case ${caseNo(c.no)}</a>` : ''}<a href="#/rivalry?a=${a}&b=${b}&trade=${tx}${rq}">${icon('swap')} Full trade</a>${c ? `<a href="#/commish?${esc(new URLSearchParams({ tab: 'tradetree', case: c.no, p: pid, ...(ret ? { back: ret.ret, backl: String(ret.retl ?? '').replace(/^Back to /, '') || 'Rosters' } : {}) }))}">${icon('tree')} Trade tree</a>` : ''}`;
+      e.links = `${c ? `<a href="#/trade-court?case=${c.no}${rq}">${icon('scale')} Trade Court · Case ${caseNo(c.no)}</a>` : ''}<a href="#/rivalry?a=${a}&b=${b}&trade=${tx}${rq}">${icon('swap')} Full trade</a>${c ? `<a href="#/trade-trees?${esc(new URLSearchParams({ case: c.no, p: pid, ...(ret ? { back: ret.ret, backl: String(ret.retl ?? '').replace(/^Back to /, '') || 'Rosters' } : {}) }))}">${icon('tree')} Trade tree</a>` : ''}`;
     } else if (to) {
       e.kind = t.type === 'waiver' ? 'waiver' : t.type === 'commissioner' ? 'commish' : 'add';
       e.label = t.type === 'waiver' ? 'Waiver claim' : t.type === 'commissioner' ? 'Commissioner' : 'Free agent';
@@ -13043,9 +13203,10 @@ async function homeWagerLive(main) {
 // preview: a future week number (commish Early hype tab) to show that week's Main event.
 function renderHome(main, preview = null) {
   // Redesign (Dec 2026, owner approved the mockup): scoreboard on top, then quiet lists in two columns
-  // (one on phones). "What's new" (homeNew / WHATS_NEW) is no longer drawn.
+  // (one on phones). "What's new" (homeNew) sits on top again since Dec 31 2026, "Show what's new" at the bottom once dismissed.
   main.innerHTML = `
     <div class="page page-wide hx">
+      ${preview ? '' : homeNew()}
       <section class="hx-hero" id="hm-hype" aria-label="This week’s games"><div class="hx-hero-in"><h1 class="hx-h1">This week</h1><p class="hx-sub">Checking this week’s slate…</p></div></section>
       <div class="hx-grid">
         <div class="hx-col">
@@ -13068,12 +13229,26 @@ function renderHome(main, preview = null) {
           <div id="hm-wager">${homeWager()}</div>
         </div>
       </div>
+      ${preview ? '' : homeNewAgain()}
     </div>`;
+  // What's new: Dismiss hides it for this account (every item shown = seen); Show brings it back on top and scrolls there.
+  $('.page', main).addEventListener('click', e => { // on the page div: main is reused by every page
+    if (e.target.closest('[data-new-dismiss]')) {
+      gmSave('gm-new-seen', [...new Set([...newSeen(), ...WHATS_NEW.map(n => n.id)])]);
+      $('#hm-new', main)?.remove();
+      $('.page', main)?.insertAdjacentHTML('beforeend', homeNewAgain());
+    } else if (e.target.closest('[data-new-show]')) {
+      gmSave('gm-new-seen', []);
+      $('#hm-new-again', main)?.remove();
+      $('.page', main)?.insertAdjacentHTML('afterbegin', homeNew());
+      window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+  });
   homeWagerLive(main);
   homeProps(main);
   homeCourt(main);
   homeTaxi(main);
-  main.querySelectorAll('.hm-new-item[data-jump]').forEach(a => a.addEventListener('click', e => {
+  main.querySelectorAll('.hxn-item[data-jump]').forEach(a => a.addEventListener('click', e => {
     e.preventDefault();
     $(`#${a.dataset.jump}`, main)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
@@ -14209,27 +14384,44 @@ async function renderProps(main, params) {
 }
 let PR_BOARD = 'season'; // standings card: 'season' | 'all' (kept while browsing weeks)
 
-// Home: one line about the props week (no Firestore here, so Home stays light).
-// "What's new" (owner, Oct 27 2026): newest features with links, right under the Main event. Edit WHATS_NEW to
-// change it; `jump` scrolls to a card on Home instead of opening a page.
+// WHAT'S NEW (owner, Dec 31 2026; back at the top of Home): newest changes first, each { id (unique, never reused), date, icon,
+// title, text, href | jump }. RULE (owner, always): NEVER add anything changed in the Commissioner's office (office tabs, Test
+// features, MyGM+, commish reports / tools); only what managers and visitors can see (public pages + MyGM). Dismiss = the ids
+// shown go into gm-new-seen (gmSave, synced per Google account; signed out = this device); the card comes back when an item
+// with a new id is added, or from "Show what's new" at the bottom of Home (clears the list).
 const WHATS_NEW = [
-  { icon: 'scale', title: 'Trade Court', text: 'Vote on every trade in league history and see the jury’s verdict.', href: '#/trade-court' },
-  { icon: 'ticket', title: 'Weekly Props', text: '10 picks a week on spreads, totals and player lines. Sign in to play.', href: '#/props' },
-  { icon: 'bolt', title: 'Taxi players of the week', text: 'The 5 best single games by taxi-squad players last week.', jump: 'hm-taxi' },
+  { id: '2026-12-31-trade-trees', date: '2026-12-31', icon: 'tree', title: 'Trade Trees', text: 'New in Hall of Fame: pick any trade and follow everything each team got from it, through every flip since, to see who’s winning it.', href: '#/trade-trees' },
+  { id: '2026-12-31-records-tab', date: '2026-12-31', icon: 'book', title: 'Records on every player card', text: 'Rosters cards have a Records tab: every league record board the player is on, with his place and number.', href: '#/mygm?tab=rosters' },
+  { id: '2026-12-31-frozen-heads', date: '2026-12-31', icon: 'list', title: 'Headers that follow you', text: 'The Rosters table and the game log keep their column headers at the top as you scroll down.', href: '#/mygm?tab=rosters' },
+  { id: '2026-12-31-sleeper-colors', date: '2026-12-31', icon: 'star', title: 'Sleeper colors in the game log', text: 'Green, yellow and red stat boxes with the same cutoffs as the Sleeper app. League starts are now the blue rows.', href: '#/mygm?tab=rosters' },
+  { id: '2026-12-31-season-chart', date: '2026-12-31', icon: 'clock', title: 'Season chart in time order', text: 'On a Rosters card’s Season by season chart, each fantasy team’s stretch reads left to right, newest team on the right.', href: '#/mygm?tab=rosters' },
+  { id: '2026-12-31-healthy', date: '2026-12-31', icon: 'target', title: 'Depth Chart: Everyone healthy', text: 'See and edit how your team lines up at full health. Your real depth chart stays as it is.', href: '#/mygm?tab=depth' },
+  { id: '2026-12-31-dc-advanced', date: '2026-12-31', icon: 'users', title: 'Depth Chart: Advanced view', text: 'Bigger cards with age, every position, last 5 games, minutes, usage and lock habits. Every card shows his average lock.', href: '#/mygm?tab=depth' },
+  { id: '2026-12-31-adv-windows', date: '2026-12-31', icon: 'gauge', title: 'Advanced Stats: last week, 2 weeks, month', text: 'Leaders, players and teams can be viewed over the last week, last 2 weeks or last month, not just the season.', href: '#/mygm?tab=advanced' },
+  { id: '2026-12-31-inbox', date: '2026-12-31', icon: 'clipboard', title: 'Inbox: search and cleaner counts', text: 'Search your email, see unread and favorites counts at a glance. Emails older than 3 weeks move to the archive on their own.', href: '#/mygm?tab=desk' },
 ];
+const newSeen = () => new Set(gmLoad('gm-new-seen', []));
+const newOpen = () => WHATS_NEW.some(n => !newSeen().has(n.id));
 function homeNew() {
+  if (!WHATS_NEW.length || !newOpen()) return '';
+  const seen = newSeen();
+  // Dated by the day the owner uploaded them (owner, Dec 31 2026); one group per date, newest first.
+  const fmtD = d => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const dates = [...new Set(WHATS_NEW.map(n => n.date))].sort().reverse();
   return `
-    <section class="card hm-card hm-new">
-      <div class="hm-head"><h2>${icon('bolt')} What’s new</h2></div>
-      <ul class="hm-new-list">${WHATS_NEW.map(n => `
-        <li><a class="hm-new-item" href="${n.href ?? '#/home'}"${n.jump ? ` data-jump="${n.jump}"` : ''}>
-          <span class="hm-new-ic">${icon(n.icon)}</span>
-          <span class="hm-new-body"><b>${esc(n.title)}</b><small>${esc(n.text)}</small></span>
-          ${icon('arrow')}
+    <section class="hxn" id="hm-new" aria-labelledby="hxn-h">
+      <div class="hxn-head"><h2 id="hxn-h">What’s new</h2>
+        <button type="button" class="hxn-x" data-new-dismiss>Dismiss</button></div>
+      ${dates.map(d => `<h3 class="hxn-date"><time datetime="${d}">${esc(fmtD(d))}</time></h3>
+      <ul class="hxn-list">${WHATS_NEW.filter(n => n.date === d).map(n => `
+        <li><a class="hxn-item${seen.has(n.id) ? '' : ' fresh'}" href="${n.href ?? '#/home'}"${n.jump ? ` data-jump="${n.jump}"` : ''}>
+          <span class="hxn-ic">${icon(n.icon)}</span>
+          <span class="hxn-body"><b>${esc(n.title)}</b><small>${esc(n.text)}</small></span>
         </a></li>`).join('')}
-      </ul>
+      </ul>`).join('')}
     </section>`;
 }
+const homeNewAgain = () => (WHATS_NEW.length && !newOpen() ? `<div class="hxn-again" id="hm-new-again"><button type="button" data-new-show>${icon('star')} Show what’s new</button></div>` : '');
 
 // Taxi players of the week (owner, Oct 27 2026): the 5 best single games by taxi players last week, one per
 // player, from data/taxi-week.json (built nightly once per week, assets/taxiweek.js). No file = no card.
@@ -14633,7 +14825,7 @@ function render() {
   // Leaving the section locks it again, except for a trip that carries a way back into it (2K Transactions links).
   // Rosters after trade sandbox: leaving its page drops the traded rosters + every setting changed inside it.
   if (page !== 'tradesim' && (GM_SANDBOX || TRADE_SIM || TS_HEAL)) { GM_SANDBOX = null; TRADE_SIM = null; TS_HEAL = false; setRosterPatch(null); setPlayersPatch(null); }
-  if (page !== 'commish' && page !== 'mygm' && page !== 'mygmplus' && page !== 'tradesim' && !/^#\/(commish|mygm|tradesim)/.test(params.get('ret') ?? '')) { COMMISH_OPEN = false; cmFlag(false); } // My Desk links carry a way back into MyGM / MyGM+
+  if (page !== 'commish' && page !== 'mygm' && page !== 'mygmplus' && page !== 'tradesim' && !/^#\/(commish|mygm|tradesim)/.test(params.get('ret') ?? params.get('back') ?? '')) { COMMISH_OPEN = false; cmFlag(false); } // My Desk links carry a way back into MyGM / MyGM+
   $('#dk-tip')?.classList.remove('on');
   renderSidebar(page);
   const main = $('#main');
@@ -14653,6 +14845,7 @@ function render() {
   else if (page === 'timeline') renderTimeline(main);
   else if (page === 'props') renderProps(main, params);
   else if (page === 'trade-court') renderCourt(main, params);
+  else if (page === 'trade-trees') renderTradeTree(main, params); // Hall of Fame since Dec 31 2026 (was a commish Test feature)
   else if (DRAFT_TABS.some(([id]) => id === page)) renderDraftKit(main, page, params);
   else renderSoon(main, page);
   document.body.classList.remove('nav-open');

@@ -226,6 +226,22 @@ export async function seasonTable(season) {
   TABLES[season] = { at: Date.now(), complete, table };
   return table;
 }
+// DATE WINDOWS (owner, Dec 31 2026: Advanced Stats leaders "over last week / 2 weeks / month"): a table like seasonTable's,
+// but only games dated from..to (YYYY-MM-DD, inclusive). Reads this week's box scores and earlier ones until a week starts
+// before `from` (at most 8 weeks back; weekcache.js shares the reads).
+export async function rangeTable(season, from, to) {
+  const state = await get('/v1/state/nba', {});
+  const live = String(state?.season) === String(season) && state.season_type === 'regular';
+  let w = live ? Number(state.week) || 1 : 30;
+  const table = { keys: STAT_KEYS, weeks: 0, through: null, from, to, players: {} };
+  for (let i = 0; i < 8 && w >= 1; i++, w--) {
+    const rows = await weekRows(season, w);
+    if (!rows.length) continue;
+    addRows(table, rows.filter(g => g.date >= from && g.date <= to));
+    if (rows.some(g => g.date && g.date < from)) break; // this week already reaches back past the window
+  }
+  return table;
+}
 // A player's season line from a table row.
 export function lineFromTable(row, keys, scoring) {
   const s = Object.fromEntries(keys.map((k, i) => [k, row?.[i] ?? 0]));

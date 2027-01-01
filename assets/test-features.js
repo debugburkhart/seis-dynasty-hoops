@@ -16,7 +16,6 @@ export const TEST_FEATURES = [
   // Lock Report Card (owner, Nov 2 2026): each manager's locks graded vs "never lock, last lineup game counts".
   { id: 'lockcard', label: 'Lock Report Card', since: '2026-11-02' },
   // Trade Trees (owner, Nov 2 2026): a trade's every branch (what each team got, then what that became), by locked points.
-  { id: 'tradetree', label: 'Trade Trees', since: '2026-11-02' },
   // Advanced Stats (owner, Nov 4 2026) moved to MyGM / MyGM+ Nov 11 2026 (swapped with Report Cards).
   // Report Cards (owner, Nov 8 2026, MyGM tab until Nov 11 2026, swapped with Advanced Stats, which moved to MyGM).
   { id: 'cards', label: 'Report Cards', since: '2026-11-08' },

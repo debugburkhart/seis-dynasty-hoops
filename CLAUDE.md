@@ -237,6 +237,16 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   URL), owner pastes and commits (push redeploys, ~3-5 min); last save kept 20 min in
   localStorage wager-saved so the form shows it until GitHub publishes. Card stays up after
   week 15 until every paid week has a result.
+  WHAT'S NEW IS BACK (owner, Dec 31 2026; REPLACES the note below): homeNew() draws a white strip (.hxn, gold top edge, end of
+  styles.css) ABOVE the Home scoreboard: items grouped by the DATE THEY WERE UPLOADED (owner: "date the changes to the day they were
+  uploaded"), newest first, 3 across on desktop, gold dot = not seen yet. WHATS_NEW = [{ id (unique, never reused), date, icon,
+  title, text, href | jump }]. Dismiss = every shown id saved to gm-new-seen (gmSave; SYNCED + MERGE list in sync.js = per Google
+  account, signed out = this device); the strip comes back when an item with a NEW id is added; once dismissed, a "Show what's new"
+  button sits at the bottom of Home (clears gm-new-seen, redraws the strip on top, scrolls up). Not drawn in the commish Early
+  hype preview. RULE (owner, ALWAYS): NEVER put anything changed in the Commissioner's office into What's new (office tabs, Test
+  features, MyGM+, commish reports / tools, Award races...); only what managers and visitors see (public pages + MyGM). Add each
+  upload's other changes with that day's date. Dec 31 2026 items: Trade Trees, Rosters Records tab, frozen headers, Sleeper
+  game-log colors, Season chart in time order, Depth Chart Everyone healthy + Advanced view, Advanced Stats date windows, Inbox.
   WHAT'S NEW (owner, Oct 27 2026; homeNew in app.js, .hm-new-*): card right under the Main event (above the Props
   / Trade Court lines) listing new features with an icon, one line and a link: WHATS_NEW = [{ icon, title, text,
   href | jump }] (jump = id of a Home card to scroll to, e.g. hm-taxi). Now: Trade Court, Weekly Props, Taxi players
@@ -1606,6 +1616,9 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   Checked Dec 9 2026 (Parma, real data files): ~194 emails, folders / favorite / archive / subscriptions, 320 / 375 dark / 1280 /
   1440, a stubbed award doc. NOT tested: a real send (needs the commish sign-in + published rules).
   Same day (owner): the Injury Report no longer shows "Dyn N" on rows (still sorts by it as a tiebreak).
+  INBOX COUNTS (owner, Dec 31 2026): rail Inbox = UNREAD only (gold pill, nothing when 0; it used to fall back to the total), Favorites
+  = every favorited email (goes up 1 per favorite), Archive = none. The list header's "N emails · M unread" sits behind a chevron
+  button .ib-cnt [data-cnt] (IB.cnt, closed each visit); a search still shows "N matches" directly.
   SEARCH + AUTO-ARCHIVE (owner, same day): search box #ib-q in the list header searches the OPEN folder (Inbox / Favorites /
   Archive, + contact filter): subject, preview, email text, contact name, every word must match, accents ignored; kept across
   folders (IB.q, per visit). Emails older than ARCHIVE_DAYS 21 are archived automatically (isArch: a 1, or no a and old);
@@ -1622,6 +1635,14 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   skipped), ▲ / ▼ when L5_EDGE 5%+ above / below the badge's FP/G (green / red, ▬ faded otherwise); "L5 …" until the game log
   loads (setL5 from the card's log(); BK_L5 cache per player; tooltip explains). Avg badge keeps "N OVR". Checked: Dončić 41, 59,
   64, 56, 67 (DNP skipped) = 57.4 vs 55.7 = ▬.
+- FROZEN HEADER (owner, Dec 31 2026: "when I scroll down in rosters I need the headers to freeze and come down with me"): the Rosters
+  table scrolls sideways in .bk-scroll, so a sticky thead can't follow the page; stickyHead(wrap, sc) in app.js (called by sideScroll)
+  keeps a FIXED copy of the header row (.bk-xhead, end of styles.css) that shows once the real one leaves the top, placed under
+  whatever is stuck there (phone top bar, mini player bar, desktop side-scroll bar; re-placed when the mini bar slides in), same
+  column widths + sideways position; tapping a copied header clicks the real one (sort) and keeps the page spot. Checked 402
+  (with and without the mini bar) + 526 / 1280 desktop: columns line up after a sideways scroll, sort works, hidden at the top.
+  GAME LOG TOO (owner, same day): the card's Game log calls stickyHead(box, its .bk-scroll) after every draw (light copy .bk-xhead.light,
+  paper background; an old copy is removed once its table is gone, e.g. after Show all). Checked 402 light + dark, 1280.
 - SIDE SCROLL + PHONE LANDSCAPE (owner, Nov 14 2026; REPLACES "ROSTERS FITS A BROWSER" above: "on smaller screens it doesn't show
   well ... reintroduce side scroll with lock on player name. make it intuitive on browser"): the fit-to-screen squeeze CSS is gone
   (only .mygm-rosters.page-wide max-width none from 1100px stays); the Rosters table scrolls sideways with the name column sticky.
@@ -2408,6 +2429,22 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   leaves); case 063 (Jokic) by hand: Avdija 7 st / 291, Sarr 3 / 128, Morant 0, Jokic 10 / 536 for simeon, jimmycooks2's
   2026 2nd jimmy -> simeon -> bigtrey -> BenDover (case 066) -> Garland 111 -> case 076 return; 3-team 523 / 746 / 1282;
   loop: Morant back to bigtrey in case 007's tree; 320 / 402 / 1440 no overflow.
+  TRADE TREES IN THE SIDEBAR (owner, Dec 31 2026: "Hall of Fame, after Rivalry"): LEFT TEST FEATURES = a public page #/trade-trees
+  (NAV Hall of Fame after Rivalry, icon tree, READY, BETA_NAV = Beta tag until the owner says; render() -> renderTradeTree(main,
+  params), no passcode; TEST_FEATURES entry + the office show-map entry removed; #/commish?tab=tradetree forwards with its other
+  params). The Rosters Transactions card links #/trade-trees?case=&p=&back=; render() now also keeps the commish session when
+  ?back= (not only ?ret=) points into #/commish / #/mygm / #/tradesim, so that back link returns to MyGM+ unlocked. A trade whose
+  sides are both at 0 draws an even faded split bar (.ttx-none). Checked: sidebar item + active state, old link, 402, Rosters link
+  + back.
+  TRADE TREES REDESIGNED (owner, Dec 31 2026, frontend-design skill; .ttx-* at the end of styles.css, renderTradeTree in app.js;
+  tradetree.js unchanged): navy header (.hx-hero.ttx-hero, id tt-tree) = Case N + date line (.tt-sub), one column per side (avatar
+  ringed in the side color ttx-c0 blue / c1 gold / c2 teal, manager, team, big locked total, gold = leader), a bar split by each
+  side's share, lead line, Trade Court / Full trade links. No case = "Trade trees" header with a .txx-board (Trades, 3-team,
+  This season, Most trades). hx-grid: left = each side's tree (.ttx-branch, head with avatar + total, connector lines in the side
+  color, white rows with a 5px left edge by exit kind ttx-k-trade gold / held green / draft violet / drop red, big Big Shoulders
+  locked number, navy Branch pill) + "How trade trees work" fold with the key; right = Find a trade (search, his trades, season
+  pills, docket rows with case number + avatars). One column when .ttx is under 940px wide (container query: the office body is
+  ~790px even on a wide screen). Checked 1440 (office), 402 dark (2-team + 3-team), 320 landing + search, no overflow.
   LOCK REPORT CARD (tab=lockcard; owner, Nov 2 2026; logic `assets/lockcard.js`, no DOM; renderLockCard in app.js, .lc-*
   in styles.css). Owner's answers: grade PER LOCK DECISION; baseline = never lock (his last LINEUP game counts); show the
   hindsight ceiling (best lineup game); NO Assistant Coach comparison yet (past mornings' projections aren't saved; could
@@ -3045,7 +3082,7 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   (owner, Dec 4 2026: silver + no-medal bars invisible): .bk-fbar-g = faint full-width track + ::after fill (gold / silver
   #d3dbe7 / bronze / plain #7d8ca5; navy on the picked tr.on row), and .bk-fbar-g is in theme.js KEEP (dark mode had turned
   the light grey fills navy). Checked light + dark with a sample table. (3) Season by season:
-  column chart (.bk-ych, FP/G per season, split by the fantasy teams that had him via stints; key uses today's team names) with the
+  column chart (.bk-ych, FP/G per season, split by the fantasy teams that had him via stints, in TIME ORDER left to right (owner, Dec 31 2026: one segment per stretch, newest team on the right; a player who comes back gets another segment); key uses today's team names) with the
   table in a fold .bk-yrfold (closed by default, BK.yrOpen). (4) Transactions = timeline (CSS only, #bk-tx: line + colored dots by kind).
   (5) Badge colors card removed; .bk-gkey under the gauges (chips + "How badges work" fold with the same text, BK.keyOpen; own row via
   .bk-arch flex-wrap). Pills' old class margins reset (.bk-pills .bk-pill margin 0: the fantasy team pill sat out of line). Checked
@@ -3053,6 +3090,28 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   NO MORE "2K" ON SCREEN (owner, Dec 4 2026: "replace any mention of 2K with rosters"): every visible "2K" (Advanced Stats tray link +
   notes, Lock Report Card sub, coach help, fpNote small print, Trade tree back label, contract card link) now says Rosters / Rosters card.
   Code names (card2k, contracts-2k.js, comments) unchanged.
+  LEADER DATE WINDOWS (owner, Dec 31 2026: "views like over last week, over last 2 weeks, over last month"): Leaders tab filter bar
+  gets a "Window" dropdown (current season only): Season / Last week / Last 2 weeks / Last month = the last 7 / 14 / 30 FINISHED days
+  (yesterday back, Chicago dates; today's games left out). O.lwin in gm-adv-opts. breakdown.js rangeTable(season, from, to) sums box
+  scores dated from..to exactly like the season table (usage incl.; reads this week back until a week reaches past from, max 8,
+  weekcache shares reads); advstats-ui.js loadWin -> WIN[k] = { lines, most, poolAll } with the same qualifying rule inside the
+  window; lw() = the window's data for every leader board, the header numbers, "Nth in NBA" ranks and the Team leaders card
+  (Leaders tab only; NBA / League teams tabs keep the season). Hot streaks board hidden in a window. Checked Dec 31 2026: Last week
+  Dec 24-30 Flagg 70.5 FP/G = his games 66 + 75 by hand, 293 qualified; Last month 324 qualified, Wembanyama 665 total; 375 px.
+  PLAYERS TAB TOO (owner, same day: "add the same windows to the players tab too"): the window chips = Season, Last 5 / 10 / 20, Last week,
+  Last 2 weeks, Last month (PWINS; O.win 'd7' / 'd14' / 'd30' = DWIN, his games in the last 7 / 14 / 30 finished days, cutWin). Current
+  season + Career only (a past season hides them and falls back to Season). Cards, Trend (x = date, 3-game line for 7 / 14 days), Profile,
+  Scatter, Consistency, Mix, Splits follow it (labels via winWords / winShort); Role = whole season as before. NBA teams tab keeps Season /
+  Last N games -- REPLACED the same day, see NBA TEAMS TAB TOO. Checked: Flagg Last week 70.5 (2 games) + Last month 58.0 = the Leaders tab.
+  NBA TEAMS TAB TOO (owner, same day): its chips get the same 3 date windows (dateWins ? PWINS : WINS; teamWin() = O.win unless a past
+  season). teamStats filters each team's games (adv-stats tg, d = date) to the last 7 / 14 / 30 finished days (a team with none is left
+  out); Team profile + Team map labels via teamWords / teamShort; the Team leaders card follows too (winOn() returns '7' / '14' / '30'
+  on the NBA teams tab, same WIN data as Leaders). Usage tree stays the season. Checked: DAL last week 199.0 FP scored / game = Dec 26
+  187 (saved) + Dec 29 211 (live box scores) by hand; Flagg 70.5 on the team card; 375 px.
+  LEAGUE TEAMS TAB TOO (owner, same day): chips Season / Last week / Last 2 weeks / Last month (current season + Career; Last N games
+  doesn't apply here). Locked points are saved per fantasy WEEK (no dates), so Who carried the team + Star power vs depth use the last
+  1 / 2 / 4 FINISHED fantasy weeks (FWEEKS, leagueWeeks(), labels say which weeks); the Team leaders card uses the date windows (winOn()
+  now covers both teams tabs). Checked: week 10 Parma 354, weeks 7-10 Parma 1,426 = DATA.playerWeeks sums; 375 px.
   ADVANCED STATS OVERHAUL (owner, Dec 4 2026, "build a b and c"; advstats-ui.js, .asx-* at the end of styles.css): header() = navy
   page header (title per tab, numbers, season chips, tabs Leaders / Players / Scouting report / NBA teams / League teams; the tab is
   kept in the URL via syncUrl, ?view=report). A: leadersWall() = one dropdown filter bar (.asx-fdd: Players incl. league-team select,
@@ -3078,6 +3137,13 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   by Avg Lk + back pill. NOTE: the sorted-badge outline is drawn in requestAnimationFrame, which doesn't run while the
   Browser pane is hidden (looked broken in testing; a screenshot made it draw).
   LOCKED BADGE (owner, Nov 11 2026): the blue hexagon's small line says "N wks" / "1 wk" (weeks locked), was "N st".
+  LEAGUE RECORDS TAB (owner, Dec 31 2026: "a league records section on rosters for each player after the News section, list the rank
+  and stat ... list all to start"): Rosters card tab "Records N" after News (pane data-pane recs). playerRecords(pid) in app.js = every
+  all-time Record Book board (recordsFor all/all, recordVisible) with a row for him (records.js player rows now carry pid), his
+  top-10 rows per board, else only his best row (owner, same day: "only show each player's best entry per board ... show each top 10
+  entry"), boards sorted by his best rank; summary "On N boards · No. 1 on K", grouped by category, rank
+  chip (.bk-recrk r1 / r3 / r10), value + season/week ctx, Dubious tag, board title links to #/records/{cat}?rec= with the back pill.
+  Checked Wembanyama: 17 boards, No. 1 on 4; 402 dark, link + back pill.
   HEADSHOT LOGO (owner, Nov 11 2026, like Sleeper's player card; Rosters card only): .bk-photo has his NBA team logo
   (teamLogo, img.bk-plogo) behind the headshot (img.bk-pimg on top), MATCHED TO SLEEPER'S CARD (owner's screenshot): opacity .85,
   height 84% of the photo, square, left -12% (cut off on the left, over his left shoulder), top 8%; same on every card.

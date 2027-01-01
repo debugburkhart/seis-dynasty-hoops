@@ -494,62 +494,62 @@ export function buildRecords(DATA) {
 
   byCategory.players = [
     R('Most points in a week', (DATA.playerWeeks ?? []).map(x => ({
-      who: x.o, whoText: pname(x.pid), img: img(x.pid), value: x.p, display: fmt(x.p),
+      who: x.o, whoText: pname(x.pid), pid: x.pid, img: img(x.pid), value: x.p, display: fmt(x.p),
       ctx: `${x.s} Wk ${x.w} · for ${name(x.o)}${weekLabel(x)}`,
     })), P),
     R('Most points by a player in a season', Object.values(psn).map(s => ({
-      who: topOwner(s.by), whos: Object.keys(s.by), whoText: pname(s.pid), img: img(s.pid), value: s.p, display: fmt(s.p),
+      who: topOwner(s.by), whos: Object.keys(s.by), whoText: pname(s.pid), pid: s.pid, img: img(s.pid), value: s.p, display: fmt(s.p),
       ctx: `${seasonLabel(s.s)} · ${s.wks} starts · for ${forList(s.by)}`,
     })), { ...P, note: `${LOCKED} Every team he started for that season, added together.` }),
     R('Best points per start in a season', Object.values(psn).filter(s => s.wks >= minSeason).map(s => ({
-      who: topOwner(s.by), whos: Object.keys(s.by), whoText: pname(s.pid), img: img(s.pid), value: s.p / s.wks, display: fmt(s.p / s.wks),
+      who: topOwner(s.by), whos: Object.keys(s.by), whoText: pname(s.pid), pid: s.pid, img: img(s.pid), value: s.p / s.wks, display: fmt(s.p / s.wks),
       ctx: `${seasonLabel(s.s)} · ${fmt(s.p)} in ${s.wks} starts · for ${forList(s.by)}`,
     })), { ...P, note: `Locked points per week in a starting lineup. Minimum ${minSeason} starts that season.` }),
     // A rookie: NBA games that season and none in the 10 seasons before (the same
     // rule as Rookie of the Year); the nightly update saves each season's rookies.
     R('Most points as a rookie', Object.values(psn).filter(s => rookiePool[s.s]?.has(s.pid)).map(s => ({
-      who: topOwner(s.by), whos: Object.keys(s.by), whoText: pname(s.pid), img: img(s.pid), value: s.p, display: fmt(s.p),
+      who: topOwner(s.by), whos: Object.keys(s.by), whoText: pname(s.pid), pid: s.pid, img: img(s.pid), value: s.p, display: fmt(s.p),
       ctx: `${seasonLabel(s.s)} · ${s.wks} starts · for ${forList(s.by)}`,
     })), { ...P, note: `${LOCKED} His NBA rookie season, every team he started for. Scored the way the league scored that season.` }),
     R('Most points for one manager in a season', Object.values(pms).map(a => ({
-      who: a.o, whoText: pname(a.pid), img: img(a.pid), value: a.p, display: fmt(a.p),
+      who: a.o, whoText: pname(a.pid), pid: a.pid, img: img(a.pid), value: a.p, display: fmt(a.p),
       ctx: `${seasonLabel(a.s)} · for ${name(a.o)} · ${a.wks} week${a.wks === 1 ? '' : 's'}`,
     })), P),
     R('Best career points per start', Object.values(pall).filter(d => d.weeks.size >= minCareer).map(d => ({
-      who: topOwner(d.by), whos: Object.keys(d.by), whoText: pname(d.pid), img: img(d.pid), value: d.p / d.weeks.size, display: fmt(d.p / d.weeks.size),
+      who: topOwner(d.by), whos: Object.keys(d.by), whoText: pname(d.pid), pid: d.pid, img: img(d.pid), value: d.p / d.weeks.size, display: fmt(d.p / d.weeks.size),
       ctx: `${fmt(d.p)} in ${d.weeks.size} starts · ${span(d.seasons)} · for ${forList(d.by)}`,
     })), { ...P, kind: 'total', note: `Locked points per week in a starting lineup, every team. Minimum ${minCareer} starts.` }),
     R('Most points for one manager, career', Object.values(pmc).map(b => ({
-      who: b.o, whoText: pname(b.pid), img: img(b.pid), value: b.p, display: fmt(b.p),
+      who: b.o, whoText: pname(b.pid), pid: b.pid, img: img(b.pid), value: b.p, display: fmt(b.p),
       ctx: `for ${name(b.o)} · ${span(b.seasons)} · ${b.wks} weeks`,
     })), { ...P, kind: 'total' }),
     ...['PG', 'SG', 'SF', 'PF', 'C'].map(pos => {
       const title = `Best ${pos} season`;
       const atPos = Object.values(psn).filter(s => pl[s.pid]?.pos === pos);
       const record = R(title, atPos.map(s => ({
-        who: topOwner(s.by), whos: Object.keys(s.by), whoText: pname(s.pid), img: img(s.pid), value: s.p, display: fmt(s.p),
+        who: topOwner(s.by), whos: Object.keys(s.by), whoText: pname(s.pid), pid: s.pid, img: img(s.pid), value: s.p, display: fmt(s.p),
         ctx: `${seasonLabel(s.s)} · for ${forList(s.by)}`,
       })), { ...P, note: `Most locked points by a ${pos} in one season, and who rostered him. Positions are Sleeper's primary position.` });
       // For the Manager filter: each player's season split by team, counting only
       // the points he scored for that one manager (a traded player's season for
       // someone else doesn't count toward theirs). Ranked across every team.
       record.managerRows = R(title, atPos.flatMap(s => Object.entries(s.by).map(([o, p]) => ({
-        who: o, whoText: pname(s.pid), img: img(s.pid), value: p, display: fmt(p),
+        who: o, whoText: pname(s.pid), pid: s.pid, img: img(s.pid), value: p, display: fmt(p),
         ctx: `${seasonLabel(s.s)} · for ${name(o)}${Object.keys(s.by).length > 1 ? ` (of ${fmt(s.p)} that season)` : ''}`,
       }))), P).rows;
       record.managerNote = `Only the locked points he scored for this manager count here. Positions are Sleeper's primary position.`;
       return record;
     }),
     R('Most-used players', Object.values(pall).map(d => ({
-      who: topOwner(d.wksBy), whos: Object.keys(d.by), whoText: pname(d.pid), img: img(d.pid), value: d.weeks.size, display: d.weeks.size,
+      who: topOwner(d.wksBy), whos: Object.keys(d.by), whoText: pname(d.pid), pid: d.pid, img: img(d.pid), value: d.weeks.size, display: d.weeks.size,
       ctx: `weeks in a lineup · ${Object.entries(d.wksBy).sort((a, b) => b[1] - a[1]).map(([o, n]) => `${name(o)} ${n}`).join(', ')}`,
     })), { ...P, kind: 'total', note: 'Weeks with locked points for any team.' }),
     R('Most-used by one manager', Object.values(pmc).map(b => ({
-      who: b.o, whoText: pname(b.pid), img: img(b.pid), value: b.wks, display: b.wks,
+      who: b.o, whoText: pname(b.pid), pid: b.pid, img: img(b.pid), value: b.wks, display: b.wks,
       ctx: `weeks in ${name(b.o)}'s lineup · ${span(b.seasons)}`,
     })), { ...P, kind: 'total' }),
     R('Scored for the most teams', Object.values(pall).map(d => ({
-      who: topOwner(d.by), whos: Object.keys(d.by), whoText: pname(d.pid), img: img(d.pid), value: Object.keys(d.by).length, display: Object.keys(d.by).length,
+      who: topOwner(d.by), whos: Object.keys(d.by), whoText: pname(d.pid), pid: d.pid, img: img(d.pid), value: Object.keys(d.by).length, display: Object.keys(d.by).length,
       ctx: `for ${forList(d.by)}`,
     })), { ...P, kind: 'total', note: 'Different managers he scored locked points for.' }),
   ];
@@ -567,11 +567,11 @@ export function buildRecords(DATA) {
     }
     const split = d => Object.entries(d.byO).sort((a, b) => b[1] - a[1]).map(([o, n]) => `${name(o)} ${n}`).join(', ');
     const record = R(title, Object.values(by).map(d => ({
-      who: topOwner(d.byO), whos: Object.keys(d.byO), whoText: pname(d.pid), img: img(d.pid), value: d.n, display: d.n,
+      who: topOwner(d.byO), whos: Object.keys(d.byO), whoText: pname(d.pid), pid: d.pid, img: img(d.pid), value: d.n, display: d.n,
       ctx: `${opts.best(d.best)} · ${split(d)}`,
     })), { ...P, kind: 'total', ...opts.extra });
     record.managerRows = R(title, Object.values(by).flatMap(d => Object.entries(d.byO).map(([o, n]) => ({
-      who: o, whoText: pname(d.pid), img: img(d.pid), value: n, display: n, ctx: `for ${name(o)}${Object.keys(d.byO).length > 1 ? ` (of ${d.n})` : ''}`,
+      who: o, whoText: pname(d.pid), pid: d.pid, img: img(d.pid), value: n, display: n, ctx: `for ${name(o)}${Object.keys(d.byO).length > 1 ? ` (of ${d.n})` : ''}`,
     }))), P).rows;
     record.managerNote = 'Only what he did for this manager counts here.';
     return record;
@@ -657,18 +657,18 @@ export function buildRecords(DATA) {
       return { who: o, value: v, display: est(`+${fmt(v)}`, list.some(p => p.active)), ctx: `${list.length} pickup${list.length === 1 ? '' : 's'}` };
     }), F('Waivers & free agents', 'Locked points from every waiver claim and free-agent pickup.', { kind: 'total', keepZero: true })),
     R('Greatest pickup', fo.pickups.map(p => ({
-      who: p.o, whoText: pname(p.pid), img: img(p.pid), value: p.value, display: est(`+${fmt(p.value)}`, p.active),
+      who: p.o, whoText: pname(p.pid), pid: p.pid, img: img(p.pid), value: p.value, display: est(`+${fmt(p.value)}`, p.active),
       ctx: `${p.s} Wk ${p.w} · ${p.src === 'waiver' ? 'waiver claim' : 'free agent'} by ${name(p.o)}`,
     })), F('Waivers & free agents', 'The pickup that returned the most locked points.')),
     R('The ones that got away', fo.letGo.map(p => ({
-      who: p.o, whoText: pname(p.pid), img: img(p.pid), value: p.value, display: est(`−${fmt(p.value)}`, p.active),
+      who: p.o, whoText: pname(p.pid), pid: p.pid, img: img(p.pid), value: p.value, display: est(`−${fmt(p.value)}`, p.active),
       ctx: `dropped by ${name(p.o)} ${p.s} Wk ${p.w} · then ${fmt(p.value)} for ${name(p.to)}`,
     })), F('Waivers & free agents', 'Players dropped who went on to produce for the next team to grab them.', { bad: true })),
     R('Greatest draft pick (locked points)', draftable.map(p => ({
-      who: p.o, whoText: pname(p.pid), img: img(p.pid), value: p.over, display: est(signed(p.over), p.careerActive), ctx: `${name(p.o)} · ${pickCtx(p)}`,
+      who: p.o, whoText: pname(p.pid), pid: p.pid, img: img(p.pid), value: p.over, display: est(signed(p.over), p.careerActive), ctx: `${name(p.o)} · ${pickCtx(p)}`,
     })), F('Draft', 'Locked points the rookie has scored since the draft (for any team), compared with the average pick in the same round of that draft. Draft Grades in the Draft Kit judge picks differently: NBA points per game against the draft spot.')),
     R('Biggest draft bust (locked points)', draftable.map(p => ({
-      who: p.o, whoText: pname(p.pid), img: img(p.pid), value: p.over, display: est(signed(p.over), p.careerActive), ctx: `${name(p.o)} · ${pickCtx(p)}`,
+      who: p.o, whoText: pname(p.pid), pid: p.pid, img: img(p.pid), value: p.over, display: est(signed(p.over), p.careerActive), ctx: `${name(p.o)} · ${pickCtx(p)}`,
     })), F('Draft', 'The rookie picks that fell furthest short of their round, in locked points. (Draft Grades judge pick quality by NBA points per game.)', { asc: true, bad: true })),
     A('Best career drafter (locked points)', byOwner(draftable, ({ o, list }) => (list.length
       ? { who: o, value: r1(list.reduce((a, p) => a + p.over, 0) / list.length), display: signed(r1(list.reduce((a, p) => a + p.over, 0) / list.length)), ctx: `per pick, ${list.length} picks` }
@@ -737,7 +737,7 @@ export function buildRecords(DATA) {
     return { who: k.o, value: list.length, display: list.length, ctx: few(list) };
   }), { ...AW, keepZero: true, note });
   const playerRecord = (title, f, note) => R(title, Object.values(ply).filter(x => f(x).length).map(x => ({
-    who: topOwner(x.by), whos: Object.keys(x.by), whoText: pname(x.pid), img: img(x.pid), value: f(x).length, display: f(x).length,
+    who: topOwner(x.by), whos: Object.keys(x.by), whoText: pname(x.pid), pid: x.pid, img: img(x.pid), value: f(x).length, display: f(x).length,
     ctx: f(x).join(', '),
   })), { ...AW, note });
   byCategory.awards = [
