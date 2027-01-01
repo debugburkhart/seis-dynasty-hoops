@@ -2956,6 +2956,14 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   'k') that isn't the lock; games after the lock in the same week are never yellow (dropped in the page too, before
   lgs.mjs marks them). Key line .bk-logkey under the table. Checked Nov 2 2026: Sengun Oct 23 42 + Oct 26 55, VanVleet
   Oct 30 29 (owner's lock), Curry Oct 28 62 (Oct 30 start after it = plain), Lillard Oct 31 32 + Oct 29 yellow.
+  SLEEPER COLORS + BLUE LGS ROW (owner, Dec 31 2026, picked design "B" of 3 mockups): the LGS row (.bk-lgsrow) is now PALE BLUE
+  #e4eefb (+ a 3px #5b8fd6 edge on the date cell so it shows in dark mode; chart bar + key blue too), so yellow only means
+  "average". Stats sit on Sleeper-colored tiles (slpChip -> .bk-sc sg / sy / sr, Sleeper's #C5E1A5 / #FFE082 / #EF9A9A, dark
+  text; .bk-sc in theme.js KEEP). Cutoffs SLP_CUTS = read from sleeper.com's app bundle (NBA game log table, same for every
+  position: below lo red, lo..hi yellow, hi+ green; TO reversed): FP 15 / 24 (our league score, as Sleeper does), pts 12 / 20,
+  reb 5 / 8, ast 3 / 5, stl 1 / 2, blk 1 / 2, TO 2 / 3, min 25 / 29.9 (Sleeper: 1500 / 1794 s), +/- -5 / 5; FG / 3P / FT / GS
+  plain (Sleeper colors none). Switch "Sleeper colors" under the table (gm-bk-slpc, default on, synced via gm-bk-) + a key fold.
+  Checked Sengun 2026-27 (81 tiles, every one vs the cutoffs), switch off / on, 402 dark + desktop light, no overflow.
   GAME LOG WEEKS (owner, Nov 2 2026): rows grouped by fantasy week (gameLog g.week), newest first: weekRows() adds a
   VERTICAL "WK N" cell on the far left of each week's first row (rowspan = its rows shown; owner asked for it on the
   side instead of a header row), navy with gold text, tooltip = the week's dates; table .bk-wklog: week column sticky

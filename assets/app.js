@@ -4220,6 +4220,18 @@ function sideScroll(wrap) {
 // 5 games"): average FP of his last L5_GAMES games played (newest in the game log's season; DNPs skipped) + ▲ / ▼ when it's
 // L5_EDGE 5%+ above / below the badge's FP/G, ▬ otherwise. Filled once the card's game log loads (cached per player for the visit).
 const L5_GAMES = 5, L5_EDGE = 0.05;
+// SLEEPER COLORS (owner, Dec 31 2026, design "B"): game log stats get Sleeper's own green / yellow / red, read from sleeper.com's
+// app code (NBA game log: below lo = red, lo..hi = yellow, hi+ = green; neg = fewer is better; same for every position;
+// minutes are seconds there: 1500 / 1794). FP uses our league's score, as Sleeper does.
+const SLP_CUTS = { fp: [15, 24], pts: [12, 20], reb: [5, 8], ast: [3, 5], stl: [1, 2], blk: [1, 2], to: [2, 3, true], min: [25, 29.9], pm: [-5, 5] };
+const SLP_CUTS_TXT = 'FP 24+ / 15+, points 20+ / 12+, rebounds 8+ / 5+, assists 5+ / 3+, steals and blocks 2+ / 1, minutes 29.9+ / 25+, +/- +5 / −5; turnovers 0-1 good, 2 average, 3+ poor';
+const slpChip = (k, v, txt) => {
+  const c = SLP_CUTS[k];
+  if (!c || v == null || Number.isNaN(Number(v))) return txt;
+  const [lo, hi, neg] = c;
+  const t = neg ? (v < lo ? 'sg' : v < hi ? 'sy' : 'sr') : (v < lo ? 'sr' : v < hi ? 'sy' : 'sg');
+  return `<span class="bk-sc ${t}">${txt}</span>`;
+};
 const BK_L5 = {};
 const l5Of = (p, games) => {
   const last = games.filter(g => !g.dnp).slice(0, L5_GAMES);
@@ -5055,9 +5067,11 @@ async function renderBreakdown(body, params) {
     }
     const tint = g => (locks[g.date] ? ` class="bk-lockrow" title="Locked: his week counted this game for ${esc(teamName(locks[g.date], logSeason))}"` : starts[g.date] ? ` class="bk-lgsrow" title="League game start for ${esc(teamName(starts[g.date], logSeason))} (in the starting lineup at tip-off, not his lock)"` : '');
     const shown = BK.logAll ? games : games.slice(0, 10);
+    const slp = gmLoad('gm-bk-slpc', true);
+    const sc = (k, v, txt) => (slp ? slpChip(k, v, txt) : txt);
     const row = g => (g.dnp
       ? `<tr class="bk-dnp"><td class="bk-nm">${esc(shortMd(g.date))}</td><td>${g.away ? '@' : 'vs'} ${esc(g.opp)}</td><td colspan="13">Did not play</td></tr>`
-      : `<tr${tint(g)}><td class="bk-nm">${esc(shortMd(g.date))}</td><td>${g.away ? '@' : 'vs'} ${esc(g.opp)}</td><td class="bk-gs">${g.gs === 1 ? '✓' : g.gs === 0 ? '' : '—'}</td><td>${Math.round(g.line.min)}</td><td>${g.line.pts}</td><td>${g.line.reb}</td><td>${g.line.ast}</td><td>${g.line.stl}</td><td>${g.line.blk}</td><td>${g.line.to}</td><td>${bkMa(g.line.fgm, g.line.fga)}</td><td>${bkMa(g.line.tpm, g.line.tpa)}</td><td>${bkMa(g.line.ftm, g.line.fta)}</td><td>${g.line.pm > 0 ? '+' : ''}${g.line.pm}</td><td class="srt">${locks[g.date] ? `<span class="bk-lockic">${icon('lock')}</span>` : ''}${num(g.line.fp)}</td></tr>`);
+      : `<tr${tint(g)}><td class="bk-nm">${esc(shortMd(g.date))}</td><td>${g.away ? '@' : 'vs'} ${esc(g.opp)}</td><td class="bk-gs">${g.gs === 1 ? '✓' : g.gs === 0 ? '' : '—'}</td><td>${sc('min', g.line.min, Math.round(g.line.min))}</td><td>${sc('pts', g.line.pts, g.line.pts)}</td><td>${sc('reb', g.line.reb, g.line.reb)}</td><td>${sc('ast', g.line.ast, g.line.ast)}</td><td>${sc('stl', g.line.stl, g.line.stl)}</td><td>${sc('blk', g.line.blk, g.line.blk)}</td><td>${sc('to', g.line.to, g.line.to)}</td><td>${bkMa(g.line.fgm, g.line.fga)}</td><td>${bkMa(g.line.tpm, g.line.tpa)}</td><td>${bkMa(g.line.ftm, g.line.fta)}</td><td>${sc('pm', g.line.pm, `${g.line.pm > 0 ? '+' : ''}${g.line.pm}`)}</td><td class="srt">${locks[g.date] ? `<span class="bk-lockic">${icon('lock')}</span>` : ''}${sc('fp', g.line.fp, num(g.line.fp))}</td></tr>`);
     // Grouped by fantasy week (owner, Nov 2 2026): a vertical "WK N" cell on the far left spans each week's games
     // (rowspan, sticky with the date column); tooltip = the week's dates (his games that week in the log).
     const weekRows = list => {
@@ -5077,7 +5091,7 @@ async function renderBreakdown(body, params) {
     const playedGames = games.filter(g => !g.dnp);
     const best = playedGames.reduce((b, g) => (!b || g.line.fp > b.line.fp ? g : b), null);
     // GAME LOG CHART (owner, Dec 4 2026, "build all 5"): one bar per game of the season, oldest left, colored like the table
-    // rows (navy = the game his week counted, gold = a league game start that wasn't his lock, grey = neither), DNP = a small x;
+    // rows (navy = the game his week counted, blue = a league game start that wasn't his lock (was gold until Dec 31 2026), grey = neither), DNP = a small x;
     // dashed line = his FP/G; week numbers under the first game of each week; tap a bar = that game in the line under it.
     const chart = (() => {
       const gs = [...games].sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -5105,8 +5119,10 @@ async function renderBreakdown(body, params) {
     box.innerHTML = `${chart}<p class="bk-logsum">${playedGames.length} game${playedGames.length === 1 ? '' : 's'} played${games.length > playedGames.length ? `, ${games.length - playedGames.length} missed` : ''}${best ? ` · best: <b>${num(best.line.fp)} FP</b> ${best.away ? '@' : 'vs'} ${esc(best.opp)} on ${esc(shortMd(best.date))}` : ''}</p>
       <div class="bk-scroll"><table class="bk-table bk-plain bk-wklog"><thead><tr><th class="bk-wkh" aria-label="Week"></th><th class="bk-nm">Date</th><th>Opp</th><th title="Started the game (NBA)">GS</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Stl</th><th>Blk</th><th>TO</th><th>FG</th><th>3P</th><th>FT</th><th>+/-</th><th class="srt">FP</th></tr></thead><tbody>${weekRows(shown)}</tbody></table></div>
       ${games.length > 10 ? `<button type="button" class="bk-more">${BK.logAll ? 'Show the last 10' : `Show all ${games.length} games`}</button>` : ''}
-      ${Object.keys(locks).length || Object.keys(starts).length ? `<p class="bk-logkey"><span><i class="bk-key bk-key-lock"></i>${icon('lock')} Locked: the game his fantasy week counted</span><span><i class="bk-key bk-key-lgs"></i>League game start that wasn't his lock</span></p>` : ''}`;
+      ${Object.keys(locks).length || Object.keys(starts).length ? `<p class="bk-logkey"><span><i class="bk-key bk-key-lock"></i>${icon('lock')} Locked: the game his fantasy week counted</span><span><i class="bk-key bk-key-lgs"></i>League game start that wasn't his lock</span></p>` : ''}
+      <div class="bk-slprow"><label class="bk-slptog"><input type="checkbox" data-slpc${slp ? ' checked' : ''}> Sleeper colors</label>${slp ? `<details class="bk-slphow"><summary><span class="bk-sc sg">good</span> <span class="bk-sc sy">average</span> <span class="bk-sc sr">poor</span> Sleeper's cutoffs</summary><p>Same cutoffs as the Sleeper app's game log (every position alike): ${SLP_CUTS_TXT}. Shooting and GS aren't colored in Sleeper either.</p></details>` : ''}</div>`;
     $('.bk-more', box)?.addEventListener('click', () => { BK.logAll = !BK.logAll; log(p); });
+    $('[data-slpc]', box)?.addEventListener('change', e => { gmSave('gm-bk-slpc', e.target.checked); log(p); });
     $('.bk-gchart svg', box)?.addEventListener('click', e => {
       const g = e.target.closest('[data-gtip]');
       if (!g) return;
