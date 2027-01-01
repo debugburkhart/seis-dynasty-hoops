@@ -300,6 +300,8 @@ export function dynastyValues(DATA, f, { fullInjured = false } = {}) {
       projRaw: rawProj[pid] != null && projPg[pid] != null && Math.abs(rawProj[pid] - projPg[pid]) >= 0.5 ? r1(rawProj[pid]) : null,
       projUsed: projPg[pid] != null ? r1(projPg[pid]) : null,
       v: [r1(v1), r1(v2), r1(v3)],
+      // Four seasons from now on the same age curve (Position strength "In 4 years" only; never in the score).
+      v4: r1(v3 * ageMult(age == null ? null : age + 2) * ageMult(age == null ? null : age + 3)),
       raw: SEASON_WEIGHTS[0] * v1 + SEASON_WEIGHTS[1] * v2 + SEASON_WEIGHTS[2] * v3,
     };
     if (age != null && age <= PROSPECT_MAX_AGE && base > 0) {

@@ -2587,6 +2587,7 @@ function renderPlayers(main, params) {
 // Scouting report and health report live in assets/commish.js.
 
 const cmFlag = on => { try { on ? sessionStorage.setItem('cm-open', '1') : sessionStorage.removeItem('cm-open'); } catch { /* private mode */ } };
+let CMX_ARCH_OPEN = false; // office Archive group open in the rail (this visit)
 let COMMISH_OPEN = (() => { try { return sessionStorage.getItem('cm-open') === '1'; } catch { return false; } })();
 
 function renderCommish(main, params) {
@@ -2644,32 +2645,87 @@ function renderCommish(main, params) {
   const TABS = GROUPS.flatMap(([, tabs]) => tabs).filter(t => !t[2]);
   const tab = TABS.some(([id]) => id === params.get('tab')) ? params.get('tab') : 'brief';
   clearInterval(GM_TIMER);
+  // ===== OFFICE REDESIGN + ARCHIVE (owner, Dec 31 2026: "redesign the commish page ... add an archive section that sections can
+  // be placed in (via a drop down at the bottom of each section ... 'move to archive')") =====
+  // Navy header (season / week / data built, Run nightly update, sync, MyGM + MyGM+), then a sticky rail of sections on desktop
+  // (groups + Archive) and, on narrower screens, the section title as a picker (invisible select over it, like Depth Chart).
+  // Archive = gm-cm-archive [tab ids] (gmSave, synced via 'gm-cm-'): an archived section leaves its group and sits in Archive
+  // (still opens the same way); the menu under every section moves it there or back. New sections get the menu automatically.
+  const groupOf = id => GROUPS.find(([, tabs]) => tabs.some(t => t[0] === id))?.[0] ?? '';
+  const textOf = id => TABS.find(t => t[0] === id)?.[1] ?? id;
+  const plain = html => String(html).replace(/<[^>]+>/g, '').trim();
+  const arch = () => gmLoad('gm-cm-archive', []).filter(id => TABS.some(t => t[0] === id));
+  const href = id => `#/commish${id === 'brief' ? '' : `?tab=${id}`}`;
+  const cur = DATA.seasons.at(-1);
+  const seasonTxt = cur ? `${cur.season}-${String((Number(cur.season) + 1) % 100).padStart(2, '0')}` : '';
+  const weekTxt = !cur ? '' : cur.status === 'complete' ? 'Season complete' : cur.weeksPlayed ? `${cur.weeksPlayed} week${cur.weeksPlayed === 1 ? '' : 's'} played` : 'Before tip-off';
+  const built = DATA.generatedAt ? new Date(DATA.generatedAt).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const navHtml = () => {
+    const A = arch();
+    const link = id => `<a class="cmx-link${tab === id ? ' on' : ''}" href="${href(id)}"${tab === id ? ' aria-current="page"' : ''}>${textOf(id)}</a>`;
+    const groups = GROUPS.map(([label, tabs]) => {
+      const live = tabs.filter(t => !A.includes(t[0]));
+      return live.length ? `<section class="cmx-g"><h2>${label}<small>${live.length}</small></h2>${live.map(t => link(t[0])).join('')}</section>` : '';
+    }).join('');
+    const archive = `<details class="cmx-g cmx-arch"${A.includes(tab) || CMX_ARCH_OPEN ? ' open' : ''}><summary><h2>${icon('history')}Archive<small>${A.length}</small></h2></summary>
+      ${A.length ? A.map(link).join('') : '<p class="cmx-empty">Nothing here yet. Use the menu at the bottom of any section to move it here.</p>'}</details>`;
+    return groups + archive;
+  };
+  const pickHtml = () => {
+    const A = arch();
+    const opts = list => list.map(t => `<option value="${t[0]}"${t[0] === tab ? ' selected' : ''}>${esc(plain(t[1]))}</option>`).join('');
+    return `<select class="cmx-pick" aria-label="Open a section">${GROUPS.map(([label, tabs]) => { const live = tabs.filter(t => !A.includes(t[0])); return live.length ? `<optgroup label="${esc(label)}">${opts(live)}</optgroup>` : ''; }).join('')}${A.length ? `<optgroup label="Archive">${opts(A.map(id => TABS.find(t => t[0] === id)))}</optgroup>` : ''}</select>`;
+  };
+  const footHtml = () => {
+    const inArch = arch().includes(tab);
+    return `<span class="cmx-foot-txt">${inArch ? `<b>${esc(plain(textOf(tab)))}</b> is in the Archive.` : `Don’t need <b>${esc(plain(textOf(tab)))}</b> right now?`}</span>
+      <label class="cmx-menu"><select data-cmarch aria-label="Section options">
+        <option value="">Section options</option>
+        ${inArch ? `<option value="restore">Restore to ${esc(groupOf(tab))}</option>` : '<option value="archive">Move to archive</option>'}
+      </select><svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg></label>`;
+  };
+  const nowHtml = () => `<p class="cmx-where">${arch().includes(tab) ? `Archive · from ${esc(groupOf(tab))}` : esc(groupOf(tab))}</p>
+    <label class="cmx-title"><span>${textOf(tab)}</span><svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>${pickHtml()}</label>`;
   main.innerHTML = `
-    <div class="page page-wide">
-      <div class="page-head">
-        <div class="page-icon">${icon('lock')}</div>
-        <div><div class="eyebrow">For the commish only</div><h1>Commissioner’s office</h1></div>
-        <div class="cm-run">
+    <div class="page page-wide cmx">
+      <header class="cmx-head">
+        <div class="cmx-id">
+          <span class="cmx-key">${icon('lock')}</span>
+          <div><h1>Commissioner’s office</h1><p class="cmx-meta">${[seasonTxt, weekTxt, built ? `Data built ${esc(built)} CT` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</p></div>
+        </div>
+        <div class="cm-run cmx-run">
           <a class="btn" href="https://github.com/debugburkhart/seis-dynasty-hoops/actions/workflows/update.yml" target="_blank" rel="noopener">${icon('history')}<span>Run nightly update</span></a>
-          <small>Opens GitHub: tap <b>Run workflow</b>, then the green <b>Run workflow</b>. Done in about 3–5 minutes; then reload the site.${(() => { const cur = DATA.seasons.at(-1); return cur && !cur.weeksPlayed && cur.status !== 'complete' ? ' Until Week 1, this also redoes the <b>preseason Power Rankings</b> from today’s rosters (after a trade, for example).' : ''; })()}</small>
+          <small>Opens GitHub: tap <b>Run workflow</b>, then the green <b>Run workflow</b>. Done in about 3–5 minutes; then reload the site.${cur && !cur.weeksPlayed && cur.status !== 'complete' ? ' Until Week 1, this also redoes the <b>preseason Power Rankings</b> from today’s rosters (after a trade, for example).' : ''}</small>
           <div class="sync-box sync-office" data-sync="office"></div>
         </div>
+        <!-- MyGM + MyGM+ (owner, Nov 9 2026: only inside the office) -->
+        <nav class="cmx-jump" aria-label="MyGM pages"><a href="#/mygm">${icon('clipboard')}<span>MyGM</span><span class="gm-beta">Beta</span></a><a href="#/mygmplus">${icon('clipboard')}<span>MyGM+</span><span class="gm-beta">Beta</span></a></nav>
+      </header>
+      <div class="cmx-grid">
+        <nav class="cmx-rail" id="cmx-rail" aria-label="Office sections">${navHtml()}</nav>
+        <div class="cmx-main">
+          <div class="cmx-now" id="cmx-now">${nowHtml()}</div>
+          <div id="cm-body"${isTestTab(tab) ? ' class="tf-body"' : ''}><div class="loading">Pulling the latest from Sleeper…</div></div>
+          <footer class="cmx-foot" id="cmx-foot">${footHtml()}</footer>
+        </div>
       </div>
-      <!-- MyGM+ (owner, Nov 9 2026: shown like the sidebar's Commish / MyGM buttons, but only inside the office) -->
-      <div class="cm-plus"><a class="commish-btn mygm-btn" href="#/mygm">${icon('clipboard')}<span>MyGM</span><span class="gm-beta">Beta</span></a><a class="commish-btn mygm-btn" href="#/mygmplus">${icon('clipboard')}<span>MyGM+</span><span class="gm-beta">Beta</span></a></div>
-      <div class="cm-groups">
-        ${GROUPS.map(([label, tabs]) => `
-          <div class="cm-group-tabs">
-            <span class="cm-group-label">${label}</span>
-            <div class="st-tabs cm-tabs" role="tablist">
-              ${tabs.map(([id, text, href]) => `<a role="tab" class="${!href && tab === id ? 'on' : ''}" href="${href ?? `#/commish${id === 'brief' ? '' : `?tab=${id}`}`}">${text}</a>`).join('')}
-            </div>
-          </div>`).join('')}
-      </div>
-      <div id="cm-body"${isTestTab(tab) ? ' class="tf-body"' : ''}><div class="loading">Pulling the latest from Sleeper…</div></div>
     </div>`;
   const body = $('#cm-body', main);
   paintSync(main);
+  const repaint = () => { $('#cmx-rail', main).innerHTML = navHtml(); $('#cmx-now', main).innerHTML = nowHtml(); $('#cmx-foot', main).innerHTML = footHtml(); };
+  main.querySelector('.cmx').addEventListener('change', e => {
+    if (e.target.matches('.cmx-pick')) { location.hash = href(e.target.value); return; }
+    if (!e.target.matches('[data-cmarch]')) return;
+    const A = arch();
+    if (e.target.value === 'archive') gmSave('gm-cm-archive', [...A.filter(x => x !== tab), tab]);
+    else if (e.target.value === 'restore') gmSave('gm-cm-archive', A.filter(x => x !== tab));
+    else return;
+    CMX_ARCH_OPEN = e.target.value === 'archive';
+    repaint();
+    const done = $('#cmx-foot', main);
+    done.insertAdjacentHTML('afterbegin', `<span class="cmx-done" role="status">${e.target.value === 'archive' ? 'Moved to archive' : `Restored to ${esc(groupOf(tab))}`}</span>`);
+  });
+  main.querySelector('.cmx-rail').addEventListener('toggle', e => { if (e.target.matches('.cmx-arch')) CMX_ARCH_OPEN = e.target.open; }, true);
   const show = { brief: renderBriefing, coach: renderCoach, dynasty: renderDynasty, prospects: renderProspects, draftscout: renderDraftScout, tracker: renderTracker, trades: renderTrades, managers: renderManagers, scout: renderScouting, waivers: renderWaivers, playoffs: renderPlayoffs, recap: renderRecap, picks: renderPicks, races: renderRaces, hype: renderEarlyHype, wager: renderWagerAdmin, props: renderPropsAdmin, health: renderHealth, breakdown: renderBreakdown, injuries: renderInjuryReport, reports: renderReports, depth: renderDepth, devdash: renderDevDash, defense: renderDefensePage,tradetree: renderTradeTree, lockcard: renderLockCard, advanced: renderAdvancedPage, cards: renderReportCards, contracts: renderContractsPage, sleeper: renderSleeperPage, lockslots: renderLockSlotsPage, tradesim: async () => { location.replace('#/tradesim'); } }[tab];
   CM_REDRAW = () => show(body, params).catch(() => {});
   show(body, params).catch(err => {
@@ -7072,7 +7128,8 @@ async function renderInjuries(body, params, me) {
 // { at, cols: { PG: [pid] } } (gmSave, synced via 'gm-dc-'); players who joined since go to the bottom of their auto
 // column ("New"), players who left drop out. NBA teams: ESPN's official depth chart (espnDepthChart), live, read-only.
 const DC_WORD = { PG: 'Point guard', SG: 'Shooting guard', G: 'Guard (PG or SG)', SF: 'Small forward', PF: 'Power forward', F: 'Forward (SF or PF)', C: 'Center', U1: 'Utility (anyone)', U2: 'Utility (anyone)' };
-const DC = { menu: null, dmenu: null, undes: false, catsOpen: false, cols: null };
+const DC = { menu: null, dmenu: null, undes: false, catsOpen: false, cols: null, heal: false };
+const HEAL_MIN_GP = 5; // Everyone healthy view: fewer games played = valued by the full-health dynasty projection
 const hideTaxi = () => gmLoad('gm-dc-hidetaxi', false);
 // Hide taxi + a drag in a list that hides them: put each hidden taxi player back right after the player who was above him
 // in the full list (same rule as the chart's domCols), so hiding never loses an order (owner's bug report, Nov 9 2026).
@@ -7155,13 +7212,13 @@ async function desigDynasty() {
   return DESIG_DYN.players;
 }
 // healthy = everyone treated as healthy (kept for the helpers; the page has one chart now).
-function autoDesigs(players, ranks, { healthy = false, dyn = null } = {}) {
+function autoDesigs(players, ranks, { healthy = false, dyn = null, val = null } = {}) {
   const ids = new Set(dcCats().map(c => c.id));
   const d = {};
   const set = (pid, k) => { d[pid] = ids.has(k) ? k : 'none'; }; // 'none' = decided, category deleted (removed below)
   if (!healthy) for (const p of players) if (p.slot === 'IR') set(p.pid, 'ir');
   for (const p of players) if (p.slot === 'TX') set(p.pid, 'taxi'); // Taxi = Sleeper's taxi squad
-  const fpg = p => (p.tot?.gp ? p.avg.fp : 0);
+  const fpg = val ?? (p => (p.tot?.gp ? p.avg.fp : 0)); // val: Everyone healthy view (FP/G, or the full-health projection for players who barely played)
   const fit = (pool, val) => bestFit(DC_SLOTS.length, pool.length, (c, s) => (slotFits(DC_SLOTS[s], pool[c].pos) ? val(pool[c]) + 0.001 : null)).slotOf;
   // Starting 9 (+ 0.001 so a player without a game yet still fills an otherwise empty slot).
   const pool9 = players.filter(p => !d[p.pid] && p.slot !== 'TX' && (healthy || !injBad(p.injury)));
@@ -7316,11 +7373,11 @@ const dcCan = (p, pos) => (p.pos ?? []).includes(pos) || dcHome(p) === pos;
 // Current chart: Sleeper IR players at the very bottom of their column (below taxi); Healthy: no injury bands at all.
 // The Starting 9 are fitted to the 9 lineup slots (bestFit on FP/G, like the auto Starting 9): the one in the PG slot
 // leads the PG column (and so on), the ones in G / F / UTIL go under their main position and come back as `flex`.
-function dcAuto(players, dynOf, starts = null, { healthy = false } = {}) {
+function dcAuto(players, dynOf, starts = null, { healthy = false, val = null } = {}) {
   const isStart = p => (starts ? starts.has(p.pid) : p.order >= 0);
   const band = p => (healthy ? (p.slot === 'TX' ? 4 : isStart(p) ? 0 : p.tot.gp ? 1 : 2)
     : p.slot === 'IR' ? 5 : p.slot === 'TX' ? 4 : injBad(p.injury) ? 3 : isStart(p) ? 0 : p.tot.gp ? 1 : 2);
-  const fpg = p => (p.tot.gp ? p.avg.fp : 0);
+  const fpg = val ?? (p => (p.tot.gp ? p.avg.fp : 0));
   const ranked = [...players].sort((a, b) => band(a) - band(b) || (band(a) === 2 ? 0 : fpg(b) - fpg(a)) || (dynOf(b.pid) ?? 0) - (dynOf(a.pid) ?? 0));
   const cols = Object.fromEntries(DEPTH_POS.map(pos => [pos, []]));
   const lead = {}; // pid -> the column he leads
@@ -7379,7 +7436,7 @@ async function renderDepth(body, params) {
   const fantasyView = view === 'fantasy';
   body.innerHTML = `<div class="loading">Pulling ${fantasyView ? 'the roster' : 'ESPN’s depth chart'} and stats…</div>`;
   const all = await get('/v1/players/nba', {});
-  const [bk, dyn, espn, lgsRaw, depth, ranks, live] = await Promise.all([
+  const [bk, dyn, espnRaw, lgsRaw, depth, ranks, live] = await Promise.all([
     loadBreakdown(DATA, fantasyView ? { list: 'team', owner: me, season: cur.season } : { list: 'nba', nbaTeam: nba, season: cur.season }),
     gmDynasty(params).catch(() => null),
     espnInjuries(all).catch(() => null),
@@ -7390,9 +7447,19 @@ async function renderDepth(body, params) {
   ]);
   const DL = withLiveWeeks(DATA, live);
   const lgsData = withLockLgs(withLiveLgs(lgsRaw, live), DL);
-  const players = bk?.players ?? [];
+  // EVERYONE HEALTHY (owner, Dec 31 2026: "look at how the team looks without injuries", then "let me edit it but it doesn't
+  // reflect the current depth chart which is the actual depth chart"): a switch on your own fantasy chart (DC.heal, this visit)
+  // that opens a SEPARATE healthy chart: gm-dc-healchart-{owner} + gm-dc-healdesig-{owner} (order, designations, Cut List; synced
+  // via 'gm-dc-'). Injuries (Sleeper + ESPN) are cleared and IR spots count as bench; until you edit it, it's the automatic
+  // chart at full health (players under HEAL_MIN_GP games valued by their full-health dynasty projection). The real chart
+  // (gm-dc-chart- / gm-dc-desig-, what the Assistant Coach reads) and the shared Starting 9 (publishS9) are never touched.
+  const heal = fantasyView && Boolean(DC.heal) && !(route().page === 'mygm' && Boolean(MYGM_ME) && me !== MYGM_ME);
+  const espn = heal ? {} : espnRaw;
+  const players = (bk?.players ?? []).map(p => (heal ? { ...p, injury: null, slot: p.slot === 'IR' ? 'BN' : p.slot, wasIr: p.slot === 'IR', wasHurt: Boolean(p.injury || espnRaw?.[p.pid]) } : p));
   const byId = Object.fromEntries(players.map(p => [p.pid, p]));
   const dynOf = pid => dyn?.v?.players?.[pid]?.score ?? null;
+  const dynFull = fantasyView ? await desigDynasty() : null;
+  const healVal = heal ? p => { const fp = p.tot?.gp ? p.avg.fp : 0; return (p.tot?.gp ?? 0) >= HEAL_MIN_GP ? fp : Math.max(fp, dynFull?.[p.pid]?.v?.[0] ?? 0); } : null;
   // League Games Started this season: this team's only on a fantasy chart, any team on an NBA chart.
   const lgs = lgsData ? lgsCounts(lgsData, cur.season, fantasyView ? me : null) : null;
   // Locked points this season (owner, Oct 29 2026; DATA.playerWeeks = finished weeks, like the Player Index): any team,
@@ -7402,20 +7469,21 @@ async function renderDepth(body, params) {
   // ONE CHART (owner, Nov 9 2026: "Revert back to 1 Depth chart"; the Current / Season split of the same day is gone): the
   // chart is the one the Assistant Coach reads (gm-dc-chart-{owner} + gm-dc-desig-{owner}); Sleeper IR players go to IR and
   // the bottom. Old Season saves (gm-dc-hchart- / -hdesig- / -hflex-) are just ignored. healthy stays false (helpers keep it).
-  const healthy = false;
-  const dkey = `gm-dc-desig-${me}`;
+  const healthy = heal; // false except in the Everyone healthy view
+  const dkey = heal ? `gm-dc-healdesig-${me}` : `gm-dc-desig-${me}`; // Everyone healthy = its own saved chart (Dec 31 2026)
   // ANOTHER MANAGER'S TEAM IN MyGM (owner, Nov 11 2026: "view other team's depth charts ... the only part I want visible for other
   // teams is \"Team Name\" section ... get rid of all categories shown besides starting 9 ... just show the roster size X/23 ... I
   // don't want to know anything about their cut list"): read-only, automatic chart, Starting 9 only, no Designations / Cut List.
   const foreign = fantasyView && route().page === 'mygm' && Boolean(MYGM_ME) && me !== MYGM_ME;
+  const ro = foreign; // read-only chart: another manager's team
   // Their shared Starting 9 (s9/{owner}: real picks + spots), else automatic; sharedCols puts those players at their spots.
   const sharedS9 = foreign ? await loadSharedS9(me) : null;
   const sharedCols = sharedS9 ? { cols: Object.fromEntries(DEPTH_POS.map(pos => [pos, Object.entries(sharedS9.s).filter(([, sp]) => sp.replace(/\d+$/, '') === pos).sort((a, b) => parseInt(a[1].slice(pos.length), 10) - parseInt(b[1].slice(pos.length), 10)).map(([pid]) => pid)])) } : null;
   // cut = the Cut List (owner, Oct 29 2026): ordered [pid], a red "Cut" tag on top of any designation tint.
   // rawDesig = what's saved; desig = the same with d = your designations once you've changed any (custom), else the
   // automatic ones (AUTO_D, worked out once per page from this season's FP/G and league ranks).
-  const AUTO_D = fantasyView ? autoDesigs(players, ranks, { healthy, dyn: await desigDynasty() }) : {};
-  const rawDesig = () => (foreign ? { d: {}, order: {}, cut: [] } : { d: {}, order: {}, cut: [], ...gmLoad(dkey, null) });
+  const AUTO_D = fantasyView ? autoDesigs(players, ranks, { healthy, dyn: dynFull, val: healVal }) : {};
+  const rawDesig = () => (ro ? { d: {}, order: {}, cut: [] } : { d: {}, order: {}, cut: [], ...gmLoad(dkey, null) });
   // Current chart: apply the IR rule to today's IR spots once per visit (saved only on a set the manager made).
   if (fantasyView && !healthy && !foreign) {
     const R = rawDesig();
@@ -7464,10 +7532,10 @@ async function renderDepth(body, params) {
     const order = Object.fromEntries(Object.entries(D.order ?? {}).map(([g, list]) => [g, list.filter(x => x !== pid || d[pid] === g)]));
     gmSave(dkey, { ...D, at: Date.now(), d, order, custom: true }); // from now on this team keeps your version
   };
-  const key = `gm-dc-chart-${me}`;
+  const key = heal ? `gm-dc-healchart-${me}` : `gm-dc-chart-${me}`;
   const txHidden = pid => hideTaxi() && byId[pid]?.slot === 'TX'; // taxi rows not drawn while Hide taxi is on
   const startsOf = d => new Set(Object.entries(d).filter(([, k]) => k === 'start').map(([pid]) => pid));
-  const auto = dcAuto(players, dynOf, startsOf(desig().d), { healthy });
+  const auto = dcAuto(players, dynOf, startsOf(desig().d), { healthy, val: healVal });
   // Current chart: Sleeper IR players drop to the bottom of their column in the saved order too (once per visit), and
   // stay there after they come off IR until the manager moves them.
   if (fantasyView && !healthy && !foreign) {
@@ -7518,7 +7586,7 @@ async function renderDepth(body, params) {
         <small class="dc-stats">${stats} · ${lockText} · ${lgsText}${d != null && !bkTrim() ? ` · Dyn <b>${d}</b> ${tierTag(d)}` : ''}</small>
         ${injury || e ? `<span class="dc-inj">${injury ? `<span class="inj-pill${injBad(injury) || e?.ofs ? ' bad' : ''}">${esc(injury)}</span>` : ''}${estChip(e, 'inj-est')}</span>` : ''}
       </span>
-      ${fantasyView && !foreign ? `<button type="button" class="dc-menu" data-menu="${p.pid}" aria-label="Move ${esc(p.name)}" aria-expanded="${open}">⋮</button>` : ''}
+      ${fantasyView && !ro ? `<button type="button" class="dc-menu" data-menu="${p.pid}" aria-label="Move ${esc(p.name)}" aria-expanded="${open}">⋮</button>` : ''}
       ${open ? `<span class="dc-move"><button type="button" data-mv="up">↑ Up</button><button type="button" data-mv="down">↓ Down</button>
         ${DEPTH_POS.some(x => x !== pos && dcCan(p, x)) ? `<span>Move to</span>${DEPTH_POS.filter(x => x !== pos && dcCan(p, x)).map(x => `<button type="button" data-mv="${x}" class="fits">${x}</button>`).join('')}` : `<span>Only plays ${esc(pos)}</span>`}</span>${desigBtns(p.pid)}` : ''}
     </div>`;
@@ -7530,7 +7598,7 @@ async function renderDepth(body, params) {
   // C: Roster moves = every category as a column + Not designated + Cut List; drag cards between them (or ⋮), a roster meter
   // on top. DC.open = the player whose drawer is open; DC.slot = the court spot picked; DC.kpos = Roster moves position filter.
   const MODES = [['chart', 'Depth chart'], ['lineup', 'Lineup'], ['moves', 'Roster moves']];
-  const modeOk = m => MODES.some(x => x[0] === m) && (fantasyView || m === 'chart') && !(foreign && m === 'moves');
+  const modeOk = m => MODES.some(x => x[0] === m) && (fantasyView || m === 'chart') && !(ro && m === 'moves');
   let mode = modeOk(params.get('mode')) ? params.get('mode') : modeOk(gmLoad('gm-dc-tab', 'chart')) ? gmLoad('gm-dc-tab', 'chart') : 'chart';
   const counts = () => {
     const n = { st: 0, bn: 0, ir: 0, tx: 0 };
@@ -7543,7 +7611,7 @@ async function renderDepth(body, params) {
   const fantasyChart = () => {
     const saved = foreign ? sharedCols : gmLoad(key, null); // another manager: their shared Starting 9 at its spots, the rest automatic
     const { cols, fresh } = dcChart(players, saved, auto);
-    if (foreign) fresh.clear(); // no "New" tags on another team's chart
+    if (ro) fresh.clear(); // no "New" tags on another team's chart
     // Sleeper IR players always sit at the very bottom (also below players added since the last save).
     for (const pos of DEPTH_POS) cols[pos] = [...cols[pos].filter(pid => byId[pid].slot !== 'IR'), ...cols[pos].filter(pid => byId[pid].slot === 'IR')];
     // "Hide taxi" (owner, Oct 29 2026; gm-dc-hidetaxi, synced): taxi players aren't drawn but keep their place in the order.
@@ -7552,7 +7620,7 @@ async function renderDepth(body, params) {
     const s9set = new Set([...startsOf(desig().d)].filter(pid => byId[pid] && desigOf(pid) === 'start'));
     DC.tags = dcStarterTags(cols, s9set);
     // My own team: share my Starting 9 + spots (and whether it's my own pick) for other managers' views.
-    if (!foreign && ownTeamHere(me)) publishS9(me, Object.fromEntries([...s9set].filter(pid => DC.tags[pid]).map(pid => [pid, DC.tags[pid]])), dcCustom(rawDesig())).catch(() => {});
+    if (!ro && !heal && ownTeamHere(me)) publishS9(me, Object.fromEntries([...s9set].filter(pid => DC.tags[pid]).map(pid => [pid, DC.tags[pid]])), dcCustom(rawDesig())).catch(() => {});
     return { saved, cols, fresh, lines: Object.fromEntries(DEPTH_POS.map(pos => [pos, cols[pos].filter(shown).map(pid => byId[pid])])) };
   };
   const nbaChart = () => {
@@ -7584,7 +7652,7 @@ async function renderDepth(body, params) {
     const tabs = fantasyView ? MODES.filter(([m]) => modeOk(m)) : [['chart', 'ESPN depth chart']];
     return `<header class="dcy-head">
       <div class="dcy-top">
-        <div class="dcy-id">${av}<div class="dcy-name"><p class="dcy-k">Depth Chart · ${fantasyView ? `${esc(name(me))} · ${foreign ? 'their Starting 9 only' : 'Sleeper, live'}` : 'ESPN, live'}</p>
+        <div class="dcy-id">${av}<div class="dcy-name"><p class="dcy-k">Depth Chart · ${fantasyView ? `${esc(name(me))} · ${foreign ? 'their Starting 9 only' : heal ? 'everyone healthy' : 'Sleeper, live'}` : 'ESPN, live'}</p>
           <label class="dcy-pick"><span class="dcy-title">${esc(fantasyView ? teamName(me, cur.season) : nbaTeamName(nba))}</span><svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>${sel}</label></div></div>
         <div class="dcy-stats">${nums}</div>
       </div>
@@ -7597,15 +7665,16 @@ async function renderDepth(body, params) {
   const tools = chart => {
     const savedAt = chart.saved?.at ? new Date(chart.saved.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
     const adv = `<a class="dcy-link" href="${mygmBase()}?${new URLSearchParams({ tab: 'advanced', view: 'teams', ...(fantasyView ? { kind: 'fantasy', ...(me === COMMISH ? {} : { team: me }) } : { kind: 'nba', nba }), back: `${mygmBase()}?tab=depth&view=${view}${fantasyView ? (me === COMMISH ? '' : `&team=${me}`) : `&nba=${nba}`}`, backl: 'Depth Chart' })}">${fantasyView ? 'Who carried the team' : 'Usage tree'} in Advanced Stats →</a>`;
-    const status = foreign
+    const status = heal ? `<b>✚ Everyone healthy</b>: injuries and IR spots are ignored, so this is your <b>healthy depth chart</b>, saved on its own. ${gmLoad(key, null) || dcCustom(rawDesig()) ? '<b>Your healthy order</b>' : 'Automatic at full health until you change something'} (players with under ${HEAL_MIN_GP} games count at their full-health projection). Edit it like the real one: drag, ⋮, Lineup swaps, Roster moves. Your actual depth chart (the one the Assistant Coach uses) is never changed by this.`
+      : foreign
       ? `<span class="dc-s9kind${sharedS9?.custom ? ' custom' : ''}">${sharedS9?.custom ? 'Custom Starting 9' : 'Automatic Starting 9'}</span> ${s9Note(sharedS9, teamName(me, cur.season))}.${sharedS9 ? ` Shared ${esc(new Date(sharedS9.at || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}.` : ''} Everyone else is in automatic order by position; this manager's other categories, own order and cut list are private.`
       : !fantasyView ? `<b>ESPN’s official depth chart</b>, read live. Some players are listed at more than one position, as ESPN does.`
       : mode === 'lineup' ? `<b>${dcCustom(rawDesig()) ? 'Your Starting 9' : 'Automatic Starting 9'}</b> on Sleeper's 9 lineup slots. Tap a spot to see who can swap in.`
       : mode === 'moves' ? `<b>${dcCustom(rawDesig()) ? 'Your designations' : 'Automatic designations'}</b>. Drag a player to another column (phones: press and hold, then drag), or tap ⋮.`
       : `${chart.saved ? `<b>Your custom order</b> · saved ${esc(savedAt)}` : '<b>Automatic order</b> (by role)'}. Drag a card to reorder or move him to another position (phones: press and hold, then drag); tap a card for his full row and moves.`;
-    const how = !fantasyView || foreign || mode !== 'chart' ? '' : `<details class="dcx-how"><summary>How the depth chart works</summary><p class="dc-help">This is the depth chart the Assistant Coach uses. Players in a Sleeper IR spot go into IR and drop to the bottom of their row; when one comes off IR he stays there, uncategorized, until you move him. The Auto-generate button resets the order and designations (your Cut List stays). Automatic order: the Starting 9 first, then the healthy bench by fantasy points per game, players without a game yet (by dynasty score), Out, taxi, then IR. Rows = each player’s main Sleeper position; an empty row borrows the best player who can also play there. L = locked points this season (weeks locked in parentheses).</p>${fpNote('game')}</details>`;
+    const how = !fantasyView || ro || heal || mode !== 'chart' ? '' : `<details class="dcx-how"><summary>How the depth chart works</summary><p class="dc-help">This is the depth chart the Assistant Coach uses. Players in a Sleeper IR spot go into IR and drop to the bottom of their row; when one comes off IR he stays there, uncategorized, until you move him. The Auto-generate button resets the order and designations (your Cut List stays). Automatic order: the Starting 9 first, then the healthy bench by fantasy points per game, players without a game yet (by dynasty score), Out, taxi, then IR. Rows = each player’s main Sleeper position; an empty row borrows the best player who can also play there. L = locked points this season (weeks locked in parentheses).</p>${fpNote('game')}</details>`;
     return `<div class="dcy-tools">
-      ${fantasyView && !foreign ? '<button type="button" class="btn dc-auto">Auto-generate</button>' : ''}
+      ${fantasyView && !ro ? '<button type="button" class="btn dc-auto">Auto-generate</button>' : ''}${fantasyView && !foreign ? `<label class="dc-check dc-heal${heal ? ' on' : ''}"><input type="checkbox" data-heal${heal ? ' checked' : ''}> ✚ Everyone healthy</label>` : ''}
       ${fantasyView ? `<label class="dc-check"><input type="checkbox" data-hidetaxi${hideTaxi() ? ' checked' : ''}> Hide taxi <small>(${players.filter(p => p.slot === 'TX').length})</small></label>` : ''}
       ${adv}</div>
       <p class="dc-status dcy-status">${status}</p>${how}`;
@@ -7623,7 +7692,7 @@ async function renderDepth(body, params) {
       <img class="dcb-ph" src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy" draggable="false" onerror="this.style.visibility='hidden'">
       <span class="dcb-who"><b>${cut ? '<i class="dc-chipcut">✂</i>' : ''}${esc(short(p))}</b>
         <small>${p.tot?.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games'}${la ? ` · L ${num(la.pts)} (${la.starts})` : ''}</small>
-        ${injury || o.fresh || o.from || p.slot === 'TX' ? `<small class="dcb-tags">${injury ? `<i class="dcb-inj${hurt ? ' bad' : ''}">${esc(injury)}</i>` : ''}${p.slot === 'TX' ? '<i class="dcb-tx">Taxi</i>' : ''}${o.fresh ? '<i class="dc-new">New</i>' : ''}${o.from ? `<i class="dc-from">from ${o.from}</i>` : ''}</small>` : ''}</span>
+        ${injury || o.fresh || o.from || p.slot === 'TX' || p.wasHurt ? `<small class="dcb-tags">${p.wasHurt ? `<i class="dcb-healed" title="Injured${p.wasIr ? ' (in a Sleeper IR spot)' : ''}: treated as healthy in this view">✚ ${p.wasIr ? 'IR' : 'Hurt'}</i>` : ''}${injury ? `<i class="dcb-inj${hurt ? ' bad' : ''}">${esc(injury)}</i>` : ''}${p.slot === 'TX' ? '<i class="dcb-tx">Taxi</i>' : ''}${o.fresh ? '<i class="dc-new">New</i>' : ''}${o.from ? `<i class="dc-from">from ${o.from}</i>` : ''}</small>` : ''}</span>
     </div>`;
   };
   const chartHtml = chart => {
@@ -7633,7 +7702,7 @@ async function renderDepth(body, params) {
       const list = chart.lines[pos] ?? [];
       const at = DC.open && !drawn ? list.findIndex(p => p.pid === DC.open) : -1;
       if (at >= 0) drawn = true;
-      const editable = fantasyView && !foreign;
+      const editable = fantasyView && !ro;
       return `<section class="dcb-lane" data-pos="${pos}">
         <div class="dcb-pos"><b class="${pcCls(pos).trim()}">${pos}</b><small>${list.length}</small></div>
         <div class="dcb-cards">${list.map((p, i) => card(p, pos, i, { fresh: chart.fresh?.has(p.pid), from: fantasyView && !chart.saved && auto.moved[p.pid] })).join('')}${editable ? `<div class="dcb-end" data-dc="end:${pos}">${list.length ? '+' : 'Drop a player'}</div>` : list.length ? '' : '<p class="dc-none">Nobody listed.</p>'}</div>
@@ -7665,14 +7734,14 @@ async function renderDepth(body, params) {
     const spot = s => {
       const p = at[s], slot = DC_LINEUP[s];
       const { injury, hurt } = p ? injOf(p) : {};
-      return `<button type="button" class="dcl-spot${p ? '' : ' empty'}${hurt ? ' hurt' : ''}${DC.slot === s ? ' on' : ''}" data-slot="${s}"${foreign ? ' disabled' : ''} aria-label="${slot}: ${p ? esc(p.name) : 'open'}">
+      return `<button type="button" class="dcl-spot${p ? '' : ' empty'}${hurt ? ' hurt' : ''}${DC.slot === s ? ' on' : ''}" data-slot="${s}"${ro ? ' disabled' : ''} aria-label="${slot}: ${p ? esc(p.name) : 'open'}">
         <i class="dcl-slot${pcCls(slot)}">${slot}</i>
-        ${p ? `<img src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><b>${esc(short(p))}</b><small>${p.tot?.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games'}</small>${injury ? `<small class="dcl-inj${hurt ? ' bad' : ''}">${esc(injury)}</small>` : ''}` : `<span class="dcl-plus">+</span><b>Open</b><small>${foreign ? '' : 'tap to fill'}</small>`}
+        ${p ? `<img src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><b>${esc(short(p))}</b><small>${p.tot?.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games'}</small>${injury ? `<small class="dcl-inj${hurt ? ' bad' : ''}">${esc(injury)}</small>` : ''}` : `<span class="dcl-plus">+</span><b>Open</b><small>${ro ? '' : 'tap to fill'}</small>`}
       </button>`;
     };
     // Swap panel for the picked spot: the player there + everyone not in the Starting 9 who fits it (no taxi / IR).
     const panel = (() => {
-      if (foreign || DC.slot == null || DC.slot >= DC_LINEUP.length) return '';
+      if (ro || DC.slot == null || DC.slot >= DC_LINEUP.length) return '';
       const s = DC.slot, slot = DC_LINEUP[s], p = at[s];
       const full = !p && s9.length >= DESIG_MAX;
       const cands = players.filter(x => desigOf(x.pid) !== 'start' && x.slot !== 'TX' && x.slot !== 'IR' && slotFits(slot, x.pos)).sort((a, b) => fpgOf(b) - fpgOf(a)).slice(0, 8);
@@ -7861,7 +7930,7 @@ async function renderDepth(body, params) {
   $('.dc-page', body).addEventListener('click', e => {
     if (e.target.closest('a[href*="backl=Depth"]')) { try { sessionStorage.setItem('dc-scroll', String(window.scrollY)); } catch { /* blocked */ } }
   });
-  if (fantasyView && !foreign) { // another manager's chart is read-only
+  if (fantasyView && !ro) { // another manager's chart is read-only
     const DC_CTRL = '.dc-move, .dc-dgset, .dc-menu, button, input, a';
     // Board: a card only lands in a row he can play (dcCan: his Sleeper positions, or his home row), owner Nov 9 2026.
     const laneOf = el => el.closest('.dcb-lane')?.dataset.pos;
@@ -7872,6 +7941,7 @@ async function renderDepth(body, params) {
   const page = $('.dc-page', body); // new on every render, so a sync redraw never doubles the listeners
   page.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-open]')) { e.preventDefault(); e.target.click(); } });
   page.addEventListener('change', e => {
+    if (e.target.matches('[data-heal]')) { DC.heal = e.target.checked; DC.open = null; DC.menu = null; DC.slot = null; renderDepth(body, params).catch(() => {}); return; }
     if (e.target.matches('[data-hidetaxi]')) { gmSave('gm-dc-hidetaxi', e.target.checked); DC.menu = null; draw(); return; }
     // Category name / short label (Customize categories): saved when the field is left or Enter is pressed.
     const catField = e.target.closest('[data-cat-name], [data-cat-short], [data-cat-desc]');
@@ -7911,7 +7981,7 @@ async function renderDepth(body, params) {
     if (oc && !e.target.closest('a')) {
       const pid = oc.dataset.open;
       DC.open = DC.open === pid ? null : pid;
-      DC.menu = DC.open && fantasyView && !foreign ? pid : null; // the drawer opens with his moves showing
+      DC.menu = DC.open && fantasyView && !ro ? pid : null; // the drawer opens with his moves showing
       draw();
       if (DC.open) body.querySelector('.dcb-drawer')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
@@ -7954,7 +8024,7 @@ async function renderDepth(body, params) {
       const stdIds = new Set(DESIG_DEFAULT.map(c => c.id));
       const lost = dcCats().filter(c => !stdIds.has(c.id)).map(c => [c.name, players.filter(p => desigOf(p.pid) === c.id).length]).filter(([, n]) => n);
       const lostTxt = lost.length ? `\n\nYour own categories stay, but the players in them will be uncategorized: ${lost.map(([nm, n]) => `${nm} (${n})`).join(', ')}.` : '';
-      if ((gmLoad(key, null) || dcCustom(R)) && !confirm(`Replace your depth chart order and designations for ${teamName(me, cur.season)} with the automatic ones? Your Cut List stays.${lostTxt}`)) return;
+      if ((gmLoad(key, null) || dcCustom(R)) && !confirm(`Replace your ${heal ? 'HEALTHY ' : ''}depth chart order and designations for ${teamName(me, cur.season)} with the automatic ones${heal ? ' at full health? Your actual depth chart isn’t touched.' : '?'} Your Cut List stays.${lostTxt}`)) return;
       gmSave(key, null);
       gmSave(dkey, { ...R, at: Date.now(), d: {}, order: {}, custom: false });
       delete DESIG_CACHE[me];
@@ -9823,13 +9893,14 @@ function bindSeasonStrip(box) {
 // A team's needs (Managers cards and the Position strength table): weak positions this season
 // (under 95) and in 2 years (under 90), what its outlook says it's shopping for, a full taxi
 // squad, and no 1st-round pick in the next draft. Returns short labels, most important first.
-const NEED_NAME = { G: 'Guard', F: 'Forward', C: 'Center' };
+const NEED_NAME = { G: 'Guard', F: 'Forward', C: 'Center', U: 'UTIL' };
+const NEED_KEYS = ['G', 'F', 'C', 'U'];
 function teamNeeds(v, rosters, o, psNow = positionStrength(v, rosters, 'now'), psLater = positionStrength(v, rosters, 'later')) {
   const out = [];
   const now = psNow.ratio[o] ?? {};
   const later = psLater.ratio[o] ?? {};
-  for (const g of ['G', 'F', 'C'].filter(x => (now[x] ?? 1) < 0.95).sort((a, b) => now[a] - now[b])) out.push({ kind: 'pos', text: `${NEED_NAME[g]} (${Math.round(now[g] * 100)})` });
-  for (const g of ['G', 'F', 'C'].filter(x => (later[x] ?? 1) < 0.9 && !((now[x] ?? 1) < 0.95)).sort((a, b) => later[a] - later[b])) out.push({ kind: 'later', text: `${NEED_NAME[g]} in 2 yrs (${Math.round(later[g] * 100)})` });
+  for (const g of NEED_KEYS.filter(x => (now[x] ?? 1) < 0.95).sort((a, b) => now[a] - now[b])) out.push({ kind: 'pos', text: `${NEED_NAME[g]} (${Math.round(now[g] * 100)})` });
+  for (const g of NEED_KEYS.filter(x => (later[x] ?? 1) < 0.9 && !((now[x] ?? 1) < 0.95)).sort((a, b) => later[a] - later[b])) out.push({ kind: 'later', text: `${NEED_NAME[g]} in 2 yrs (${Math.round(later[g] * 100)})` });
   const label = v.outlook[o]?.label;
   if (label === 'Contender' || label === 'Win now') out.push({ kind: 'style', text: 'Proven starters now' });
   else if (label === 'Rising' || label === 'Rebuilding') out.push({ kind: 'style', text: 'Youth + picks' });
@@ -9848,26 +9919,29 @@ function drawPositions(card, v, rosters, me) {
   const cls = x => (x >= 1.1 ? 'pos-hi' : x <= 0.9 ? 'pos-lo' : '');
   const draw = () => {
     const ps = positionStrength(v, rosters, when);
-    const rows = Object.entries(ps.ratio).map(([o, r]) => ({ o, r, all: (r.G + r.F + r.C) / 3 })).sort((a, b) => b.all - a.all);
-    const mine = ps.top[me] ?? {};
-    const k = when === 'later' ? 2 : 0;
-    const groupName = { G: 'Guards (best 3)', F: 'Forwards (best 3)', C: 'Centers (best 2)' };
-    const zero = { active: 0, ir: 0, taxi: 0 };
+    const rows = Object.entries(ps.ratio).map(([o, r]) => ({ o, r, all: r.all })).sort((a, b) => b.all - a.all);
+    const lu = ps.lineup[me] ?? [];
+    const groupName = { G: 'Guards · PG, SG, G', F: 'Forwards · SF, PF, F', C: 'Center · C', U: 'UTIL · best of the rest' };
+    const zero = { active: 0, ir: 0, taxi: 0, sec: 0 };
     const cnt = (o, g) => { const c = ps.count?.[o]?.[g] ?? zero; return `${c.active}${c.ir ? ` <span class="pos-ir">${c.ir}</span>` : ''}${c.taxi ? ` (${c.taxi})` : ''}`; };
-    const cntText = g => { const c = ps.count?.[me]?.[g] ?? zero; return [`${c.active} active`, c.ir ? `<span class="pos-ir">${c.ir} on IR</span>` : '', c.taxi ? `${c.taxi} on taxi` : ''].filter(Boolean).join(' · '); };
+    const cntText = g => { const c = ps.count?.[me]?.[g] ?? zero; return [`${c.active} active`, c.ir ? `<span class="pos-ir">${c.ir} on IR</span>` : '', c.taxi ? `${c.taxi} on taxi` : '', c.sec ? `${c.sec} of them as a 2nd position` : ''].filter(Boolean).join(' · '); };
+    const buildChip = o => { const b = ps.build[o]; if (!b) return ''; const pc = x => Math.round(x * 100); const s = b.share, l = b.league; return `<span class="pos-build pos-b-${b.key}" title="Share of the starting 9’s points: guards ${pc(s.G)}% (league ${pc(l.G)}%), forwards ${pc(s.F)}% (${pc(l.F)}%), centers ${pc(s.C)}% (${pc(l.C)}%), PF + C ${pc(s.B)}% (${pc(l.B)}%)">${esc(b.text)}</span>`; };
+    const NEED = when === 'now' ? 0.95 : 0.9;
+    const posCell = (x, g) => `<td class="${cls(x.r[g])}">${Math.round(x.r[g] * 100)}${g === 'U' ? '' : `<small class="pos-n" title="Players who can play ${POS_WORD[g][0]} (main or 2nd position): active, on IR (red), on taxi (in parentheses)">${cnt(x.o, g)}</small>`}</td>`;
+    const slotRow = x => `<span class="pos-slot"><i>${x.slot}</i> ${x.p ? `${esc(x.p.name)} ${num(x.val)}${x.sec ? ' <em class="pos-2nd" title="Playing his 2nd position">2nd</em>' : ''}` : '<span class="pos-empty">empty</span>'}</span>`;
     card.innerHTML = `
       <div class="card-head"><h2>Position strength</h2><span class="card-sub">100 = league average</span></div>
-      <div class="st-stage dy-mv-chips pos-when" role="group">${[['now', 'This season'], ['later', 'In 2 years']].map(([id, l]) => `<a href="#" data-when="${id}" class="${id === when ? 'on' : ''}">${l}</a>`).join('')}</div>
-      <div class="cm-scroll"><table class="cm-table pos-table"><thead><tr><th>Team</th><th>G</th><th>F</th><th>C</th><th>Avg</th><th>Needs</th></tr></thead><tbody>
-        ${rows.map(x => `<tr class="${x.o === me ? 'cm-me' : ''}"><td>${esc(name(x.o))}</td>${['G', 'F', 'C'].map(g => `<td class="${cls(x.r[g])}">${Math.round(x.r[g] * 100)}<small class="pos-n" title="Players whose main position is ${POS_WORD[g][0]}: active, on IR (red), on taxi (in parentheses)">${cnt(x.o, g)}</small></td>`).join('')}<td><b>${Math.round(x.all * 100)}</b></td><td class="pos-need">${['G', 'F', 'C'].filter(g => x.r[g] < (when === 'later' ? 0.9 : 0.95)).sort((a, b) => x.r[a] - x.r[b]).map(g => NEED_NAME[g]).join(', ') || '–'}</td></tr>`).join('')}
+      <div class="st-stage dy-mv-chips pos-when" role="group">${[['now', 'This season', 'Now'], ['later', 'In 2 years', '2 years'], ['later4', 'In 4 years', '4 years']].map(([id, l, s]) => `<a href="#" data-when="${id}" class="${id === when ? 'on' : ''}"><span class="pos-wl">${l}</span><span class="pos-ws">${s}</span></a>`).join('')}</div>
+      <div class="cm-scroll"><table class="cm-table pos-table"><thead><tr><th>Team</th><th>G</th><th>F</th><th>C</th><th>UTIL</th><th>Lineup</th><th>Build</th><th>Needs</th></tr></thead><tbody>
+        ${rows.map(x => `<tr class="${x.o === me ? 'cm-me' : ''}"><td>${esc(name(x.o))}</td>${NEED_KEYS.map(g => posCell(x, g)).join('')}<td><b>${Math.round(x.all * 100)}</b></td><td>${buildChip(x.o)}</td><td class="pos-need">${NEED_KEYS.filter(g => x.r[g] < NEED).sort((a, b) => x.r[a] - x.r[b]).map(g => NEED_NAME[g]).join(', ') || '–'}</td></tr>`).join('')}
       </tbody></table></div>
       <div class="pos-mine">
-        <div class="tf-side-head">${esc(teamName(me, DATA.seasons.at(-1).season))}: who counts</div>
-        ${['G', 'F', 'C'].map(g => `<p><b>${groupName[g]} · ${Math.round((ps.ratio[me]?.[g] ?? 0) * 100)}</b> <span class="pos-cnt">${cntText(g)}</span><small>${(mine[g] ?? []).map(p => `${esc(p.name)} ${num(p.v[k])}`).join(' · ') || 'nobody'}</small></p>`).join('')}
+        <div class="tf-side-head">${esc(teamName(me, DATA.seasons.at(-1).season))}: who counts ${buildChip(me)}</div>
+        ${NEED_KEYS.map(g => `<p><b>${groupName[g]} · ${Math.round((ps.ratio[me]?.[g] ?? 0) * 100)}</b>${g === 'U' ? '' : ` <span class="pos-cnt">${cntText(g)}</span>`}<small>${lu.filter(x => ({ PG: 'G', SG: 'G', G: 'G', SF: 'F', PF: 'F', F: 'F', C: 'C', UTIL: 'U' })[x.slot] === g).map(slotRow).join(' · ') || 'nobody'}</small></p>`).join('')}
       </div>
       <p class="cm-rule">${when === 'now'
-        ? 'Each team’s best guards (PG/SG), forwards (SF/PF) and centers this season by projected fantasy points per game, taxi players left out, compared with the league average. Above 110 is a strength (green), under 90 a weak spot (red).'
-        : 'The same two seasons from now: points per game carried forward on the age curve, taxi players included (they’ll be up by then). Picks aren’t counted here.'} Players listed Out follow the injury setting at the top. Positions are Sleeper’s main position for each player; the small numbers under each score count the team’s players whose main position that is: active, <span class="pos-ir">on IR</span>, (on taxi).</p>`;
+        ? 'Each team’s best starting 9 this season for Sleeper’s slots (PG, SG, G, SF, PF, F, C, UTIL, UTIL) by projected fantasy points per game, taxi players left out, compared with the league average. Every position Sleeper lists a player at counts: a player whose 2nd position is C starts at center when he’s better than the team’s centers (marked “2nd”), and the two UTIL spots go to the best players left over, any position. Above 110 is a strength (green), under 90 a weak spot (red).'
+        : `The same ${when === 'later4' ? 'four seasons from now (a long look: the further out, the rougher the guess)' : 'two seasons from now'}: points per game carried forward on the age curve, taxi players included (they’ll be up by then). Picks and players not on a roster yet aren’t counted here.`} Lineup = all 9 together. Build = where the starting 9’s points come from compared with the league’s average team: the group furthest above it names the build (Guard / Forward / Center heavy), Big man heavy when centers AND power forwards are both above it, Balanced when nothing is 4+ points above. Needs = any group under ${Math.round(NEED * 100)}. Players listed Out follow the injury setting at the top. The small numbers count the players who can play that group (main or 2nd position): active, <span class="pos-ir">on IR</span>, (on taxi).</p>`;
     card.querySelectorAll('[data-when]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); when = a.dataset.when; draw(); }));
   };
   draw();
@@ -10898,7 +10972,7 @@ function renderEvaluator(box, { season, me, f, v, store = null, onConfirm = null
           <div><dt>In 2 years</dt><dd>${rankArrow(s.before.laterRank, s.after.laterRank)} <small>${arrow(num(s.before.later), num(s.after.later))}</small></dd></div>
           <div><dt>Dynasty total</dt><dd>${rankArrow(s.before.totalRank, s.after.totalRank)} <small>${arrow(s.before.total, s.after.total)}</small></dd></div>
           <div><dt>Outlook</dt><dd>${s.before.label === s.after.label ? esc(s.after.label) : `${esc(s.before.label)} → <b>${esc(s.after.label)}</b>`} <small>avg age (by value) ${arrow(s.before.age ?? '–', s.after.age ?? '–', 'down')}</small></dd></div>
-          <div><dt>Positions</dt><dd class="ev-pos">${['G', 'F', 'C'].map(g => `<span>${g} ${pctArrow(s.posBefore?.[g] ?? 0, s.posAfter?.[g] ?? 0)}</span>`).join('')} <small>this season’s best ${'guards (3), forwards (3), centers (2)'} vs league average = 100</small></dd></div>
+          <div><dt>Positions</dt><dd class="ev-pos">${['G', 'F', 'C', 'U'].map(g => `<span>${g === 'U' ? 'UTIL' : g} ${pctArrow(s.posBefore?.[g] ?? 0, s.posAfter?.[g] ?? 0)}</span>`).join('')} <small>this season’s best starting 9 by slot (G = PG/SG/G, F = SF/PF/F, C, UTIL), 2nd positions count, vs league average = 100</small></dd></div>
           <div><dt>Roster</dt><dd>${s.spots ? `${s.spots > 0 ? '+' : ''}${s.spots} player${Math.abs(s.spots) === 1 ? '' : 's'}` : 'Same size'} <small>${s.spots > 0 ? `needs ${s.spots} open spot${s.spots === 1 ? '' : 's'} · ` : ''}taxi ${s.taxiAfter} of 15${s.taxiAfter > 15 ? ' (over the limit)' : ''}</small></dd></div>
         </dl>
       </section>`).join('');
@@ -11626,6 +11700,7 @@ async function gameByGameTotals(season) {
     return [pid, { fp: Math.round(bkFantasy(st, scoring) * 10) / 10, gp: st.gp ?? 0 }];
   }));
 }
+const RACE_BELOW = 5; // Award races: players shown under each cut (owner, Dec 31 2026)
 async function renderRaces(body, params) {
   HYPE_NOW ??= await hypeNow();
   const cur = DATA.seasons.at(-1);
@@ -11667,13 +11742,15 @@ async function renderRaces(body, params) {
   const table = standingsBefore(DATA, season, 99);
   const inPlayoffs = o => (done ? (s.playoffTeams ?? []).includes(o) : (table.by[o]?.dec ? table.by[o].rank <= spots : null));
   const gm = gmOfTheYear(DATA, fo, season);
-  const poy = playerOfTheYear(DATA, season, 10);
+  const poyAll = playerOfTheYear(DATA, season, 10 + RACE_BELOW);
+  const poy = poyAll.slice(0, 10);
   const noGames = !totals.rows.length && !poy.length;
-  const list = (rows, value, sub, extra) => (rows.length ? `<ol class="aw-race">${rows.map((r, i) => `
-    <li${i === 0 ? ' class="win"' : ''}><span>${i + 1}. ${esc(r.name ?? DATA.players?.[r.pid]?.n ?? r.pid)}<small>${esc(sub(r))}</small></span><b>${value(r)}${extra ? extra(r) : ''}</b></li>`).join('')}</ol>`
+  // below = the next RACE_BELOW players under the cut (owner, Dec 31 2026), muted, after a dotted line (.aw-below).
+  const list = (rows, value, sub, extra, below = []) => (rows.length ? `<ol class="aw-race">${[...rows, ...below].map((r, i) => `
+    <li class="${[i === 0 ? 'win' : '', i >= rows.length ? 'aw-below' : '', i === rows.length ? 'aw-cut' : ''].filter(Boolean).join(' ')}"${i === rows.length ? ` title="Below the cut: the next ${below.length}"` : ''}><span>${i + 1}. ${esc(r.name ?? DATA.players?.[r.pid]?.n ?? r.pid)}<small>${esc(sub(r))}</small></span><b>${value(r)}${extra ? extra(r) : ''}</b></li>`).join('')}</ol>`
     : '<p class="empty">No games yet.</p>');
   // Season-total awards: Sleeper's total (big) + game by game (small) + the in/out line.
-  const totalsList = (pool, n, sub) => `${list(pool.slice(0, n), r => num(r.fp), sub, gbgCell)}${gbgLine(pool, n)}`;
+  const totalsList = (pool, n, sub) => `${list(pool.slice(0, n), r => num(r.fp), sub, gbgCell, pool.slice(n, n + RACE_BELOW))}${gbgLine(pool, n)}`;
   const card = (title, rule, inner) => `
     <section class="card"><div class="card-head"><h2>${title}</h2></div><p class="cm-rule">${rule}</p>${inner}</section>`;
   const groupOf = pos => (/^(PG|SG|G)/.test(pos) ? 'G' : /^(SF|PF|F)/.test(pos) ? 'F' : /^C/.test(pos) ? 'C' : null);
@@ -11689,7 +11766,7 @@ async function renderRaces(body, params) {
       : done
         ? { rule: 'Added with the next nightly update.', inner: '' }
         : { rule: 'If named today: top 5 guards, forwards and centers in total fantasy points so far. The real teams are named at the NBA All-Star break.',
-          inner: starTeams(g => list(totals.rows.filter(r => groupOf(r.pos) === g).slice(0, 5), r => num(r.fp), r => [owner(r.pid), r.pos].filter(Boolean).join(' · '), gbgCell)) };
+          inner: starTeams(g => { const pool = totals.rows.filter(r => groupOf(r.pos) === g); return list(pool.slice(0, 5), r => num(r.fp), r => [owner(r.pid), r.pos].filter(Boolean).join(' · '), gbgCell, pool.slice(5, 5 + RACE_BELOW)); }) };
 
   // Draft of the Year / Steal of the Draft: this season's rookie draft, judged on the
   // rookies' first season (the same as the banner once the season is over).
@@ -11725,7 +11802,7 @@ async function renderRaces(body, params) {
       ${card('01 · GM of the Year', `Locked points added by ${esc(season)} moves. Playoff teams only${done ? '' : `: ✓ = in a playoff spot today (top ${spots})`}.`,
         `<ol class="aw-race">${gm.rows.map((r, i) => `<li${r === gm.winner ? ' class="win"' : ''}><span>${i + 1}. ${esc(teamName(r.o, season))}${inPlayoffs(r.o) ? ' <i class="cm-in">✓</i>' : ''}<small>${esc(name(r.o))} · trades ${signedPts(r.trades)} · pickups ${signedPts(r.pickups)} · rookies ${signedPts(r.rookies)} · drops ${signedPts(r.drops)}</small></span><b>${signedPts(r.total)}</b></li>`).join('')}</ol>`)}
       ${card('02 · Player of the Year', 'Most locked points this season, every team he started for.',
-        list(poy, r => num(r.pts), r => `${teamName(r.team, season)} · ${r.weeks} weeks started`))}
+        list(poy, r => num(r.pts), r => `${teamName(r.team, season)} · ${r.weeks} weeks started`, null, poyAll.slice(10)))}
       ${card('03 · League MVP', 'Most total fantasy points (every game, rostered or not).',
         totalsList(totals.rows, 5, r => [owner(r.pid), r.pos, `${r.gp} games`].filter(Boolean).join(' · ')))}
       ${card('04 · Rookie of the Year', 'Most total fantasy points by a rookie (no NBA games in the 10 seasons before).',
@@ -11737,7 +11814,7 @@ async function renderRaces(body, params) {
         totalsList(totals.rookies, totals.rookies.filter((r, i, all) => i < 5 || (all[4] && r.fp === all[4].fp)).length, r => [owner(r.pid), r.pos, `${r.gp} games`].filter(Boolean).join(' · ')))}
       ${card('08 · Draft of the Year', draftRule, draftRace && !noDraft ? `<ol class="aw-race">${draftRace.rows.map((r, i) => `<li${i === 0 ? ' class="win"' : ''}><span>${i + 1}. ${esc(teamName(r.owner, season))}<small>${esc(name(r.owner))} · ${r.picks.length} pick${r.picks.length === 1 ? '' : 's'} · ${perGame(r.diff)} pts/game vs spots · best: ${esc(playerName(r.best.pid))}</small></span><b>${r.grade}</b></li>`).join('')}</ol>` : `<p class="empty">${draftEmpty}</p>`)}
       ${card('09 · Steal of the Draft', `The ${esc(season)} rookie pick furthest above what its draft spot is expected to produce, in fantasy points per game${done ? ' after year one' : ' so far'}.`,
-        draftRace?.steals?.length ? `<ol class="aw-race">${draftRace.steals.map((p, i) => `<li${i === 0 ? ' class="win"' : ''}><span>${i + 1}. ${esc(playerName(p.pid))}<small>${pickLabel(p)} · ${esc(name(p.o))} · ${fpg(p.value)} vs ${fpg(p.expected)} expected</small></span><b>${perGame(pickDiff(p))}</b></li>`).join('')}</ol>` : `<p class="empty">${draftEmpty}</p>`)}
+        draftRace?.steals?.length ? `<ol class="aw-race">${[...draftRace.steals, ...(draftRace.stealsNext ?? []).slice(0, RACE_BELOW)].map((p, i, all) => `<li class="${[i === 0 ? 'win' : '', i >= draftRace.steals.length ? 'aw-below' : '', i === draftRace.steals.length ? 'aw-cut' : ''].filter(Boolean).join(' ')}"><span>${i + 1}. ${esc(playerName(p.pid))}<small>${pickLabel(p)} · ${esc(name(p.o))} · ${fpg(p.value)} vs ${fpg(p.expected)} expected</small></span><b>${perGame(pickDiff(p))}</b></li>`).join('')}</ol>` : `<p class="empty">${draftEmpty}</p>`)}
       ${card('Championship MVP', 'The champion’s player with the most locked points in the title game.',
         finalsMvp ? `<ol class="aw-race"><li class="win"><span>${esc(playerName(finalsMvp.pid))}<small>${esc(teamName(s.champion, season))} · title game</small></span><b>${num(finalsMvp.pts)}</b></li></ol>`
           : `<p class="empty">Decided in the championship game${s.playoffStart ? ` (around week ${s.playoffStart + 2})` : ''}.</p>`)}

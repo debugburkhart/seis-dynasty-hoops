@@ -4,6 +4,7 @@
 // value (a win-now team counts this season more, a building team the later seasons).
 
 import { VIEWS, teamOutlook } from './dynasty.js';
+import { bestFit } from './gm.js';
 
 // A package is worth less than the sum of its parts: value = (sum of score^1.6)^(1/1.6).
 // One player = his score; two 30s = about one 46; three 20s = about one 40. So a star
@@ -269,34 +270,95 @@ export function evaluateTrade(DATA, v, rosters, legs) {
   return { teams, sides, before, after: afterOutlook, history };
 }
 
-// Position strength (Dynasty tab card and the trade evaluator): each team's best guards (3),
-// forwards (3) and centers (2) in fantasy points per game, vs the league average = 1.
-// when 'now' = this season (taxi can't play); 'later' = two seasons from now on the age curve,
-// taxi included (they'll be up by then). Returns { ratio: {owner: {G,F,C}}, sums, top: {owner:
-// {G: [players counted]}}, avg }.
+// Position strength (Dynasty tab card, trade evaluator, team needs, team tracker). LINEUP FIT (owner, Dec 31 2026: "Fill
+// all 9 slots ... have best players available fill [the UTIL] slots ... secondary positions included ... if a player whose
+// secondary position is center is better than the primary center, he should start"): each team's best 9 for Sleeper's
+// slots PG SG G SF PF F C UTIL UTIL, every position Sleeper lists him at (fantasy_positions) counting, each player once
+// (step 1: the most total points per game). Step 2 places those 9 so the better player takes the more specific slot when
+// both fit (C first, then PG/SG/SF/PF, then G/F, UTIL last; ties stay at his main position): a PF/C better than the team's
+// primary C plays C, and UTIL is whoever is left of the best 9, any position. Groups: G = PG+SG+G slots, F = SF+PF+F, C =
+// the C slot, U = both UTIL slots; ratio vs the league average = 1 (lineup = all 9). BUILD: the 9 starters' points split by
+// role (slot played, or main position for G / F / UTIL slots) vs the league's average split: the biggest lean above
+// HEAVY_MIN = Guard / Forward / Center / Big man (PF + C) heavy, else Balanced.
+// when 'now' = this season (taxi can't play); 'later' = two seasons from now on the age curve, taxi included.
+export const LINEUP_SLOTS = ['PG', 'SG', 'G', 'SF', 'PF', 'F', 'C', 'UTIL', 'UTIL'];
+const SLOT_GROUP = { PG: 'G', SG: 'G', G: 'G', SF: 'F', PF: 'F', F: 'F', C: 'C', UTIL: 'U' };
+// Step 2 priority tiers, strictly in order (Dec 31 2026: a soft per-slot boost left a PF/C worth 39 at PF behind a 33 C):
+// the C slot gets the best C-eligible starter, then PG/SG/SF/PF, then G/F, UTIL = whoever is left. Each tier outweighs
+// everything below it (values are rounded to 0.1 and stay under ~100, so 10,000x apart is enough).
+const SLOT_W = { C: 1e8, PG: 1e4, SG: 1e4, SF: 1e4, PF: 1e4, G: 1, F: 1, UTIL: 0 };
+const HEAVY_MIN = 0.04; // lean (share above the league's) needed for a "heavy" label
+const HEAVY_PF = 0.03; // Big man heavy = centers 4+ AND power forwards 3+ points above the league's share
+export const BUILDS = { G: 'Guard heavy', F: 'Forward heavy', C: 'Center heavy', B: 'Big man heavy', N: 'Balanced' };
+export const eligOf = p => [...new Set([p.pos, ...(p.fpos ?? [])].filter(Boolean))];
+const playsAt = (slot, pos) => slot === 'UTIL' || ({ G: ['PG', 'SG'], F: ['SF', 'PF'] }[slot] ?? [slot]).some(x => pos.includes(x));
+const roleOf = (slot, p) => {
+  if (slot === 'PG' || slot === 'SG' || slot === 'G') return 'G';
+  if (slot === 'SF' || slot === 'PF' || slot === 'C') return slot;
+  const m = p.pos;
+  if (slot === 'F') return m === 'SF' || m === 'PF' ? m : (p.fpos ?? []).includes('PF') ? 'PF' : 'SF';
+  return m === 'PG' || m === 'SG' ? 'G' : m === 'SF' || m === 'PF' || m === 'C' ? m : 'G';
+};
+function lineupOf(players, val) {
+  const pos = players.map(eligOf);
+  const one = bestFit(LINEUP_SLOTS.length, players.length, (c, s) => (playsAt(LINEUP_SLOTS[s], pos[c]) ? val(players[c]) : null));
+  const nine = players.filter((_, i) => one.slotOf[i] >= 0);
+  const npos = nine.map(eligOf);
+  const home = (slot, p) => SLOT_GROUP[slot] === (GROUP(p.pos) ?? 'U');
+  const two = bestFit(LINEUP_SLOTS.length, nine.length, (c, s) => {
+    const slot = LINEUP_SLOTS[s];
+    if (!playsAt(slot, npos[c])) return null;
+    const x = val(nine[c]);
+    return x * SLOT_W[slot] + (home(slot, nine[c]) ? 1e-3 : 0);
+  });
+  return LINEUP_SLOTS.map((slot, s) => {
+    const i = [...two.slotOf].indexOf(s);
+    const p = i >= 0 ? nine[i] : null;
+    return { slot, p, val: p ? val(p) : 0, sec: p ? GROUP(p.pos) !== SLOT_GROUP[slot] && slot !== 'UTIL' && !(slot === 'C' && p.pos === 'C') : false, role: p ? roleOf(slot, p) : null };
+  });
+}
 export function positionStrength(v, rosters, when = 'now') {
-  const k = when === 'later' ? 2 : 0;
-  const sums = {};
-  const top = {};
-  const count = {}; // players whose main position is in the group: { active, ir, taxi }
+  const k = when === 'later4' ? 4 : when === 'later' ? 2 : 0;
+  // 'later4' (owner, Dec 31 2026: "in 4 years") = four seasons out (dynasty.js p.v4), taxi included like 'later'.
+  const val = k === 4 ? p => p.v4 ?? p.v[2] : p => p.v[k];
+  const sums = {}, top = {}, lineup = {}, count = {}, roles = {};
+  const KEYS = [...GROUPS, 'U'];
   for (const r of rosters ?? []) {
+    const o = r.owner_id;
     const mine = [...new Set([...(r.players ?? []), ...(r.taxi ?? []), ...(r.reserve ?? [])])].map(pid => v.players[pid]).filter(Boolean);
-    sums[r.owner_id] = {};
-    top[r.owner_id] = {};
-    count[r.owner_id] = {};
-    for (const g of GROUPS) {
-      const pool = mine.filter(p => GROUP(p.pos) === g && (k || p.where !== 'taxi'));
-      const all = mine.filter(p => GROUP(p.pos) === g);
-      count[r.owner_id][g] = { active: all.filter(p => p.where === 'active').length, ir: all.filter(p => p.where === 'ir').length, taxi: all.filter(p => p.where === 'taxi').length };
-      const best = pool.sort((a, b) => b.v[k] - a.v[k]).slice(0, STARTERS[g]);
-      top[r.owner_id][g] = best;
-      sums[r.owner_id][g] = best.reduce((a, p) => a + p.v[k], 0);
-    }
+    const pool = mine.filter(p => k || p.where !== 'taxi');
+    const lu = lineupOf(pool, val);
+    lineup[o] = lu;
+    sums[o] = Object.fromEntries(KEYS.map(g => [g, lu.filter(x => SLOT_GROUP[x.slot] === g).reduce((a, x) => a + x.val, 0)]));
+    sums[o].all = lu.reduce((a, x) => a + x.val, 0);
+    top[o] = Object.fromEntries(KEYS.map(g => [g, lu.filter(x => SLOT_GROUP[x.slot] === g && x.p).map(x => x.p)]));
+    roles[o] = { G: 0, SF: 0, PF: 0, C: 0 };
+    for (const x of lu) if (x.p) roles[o][x.role] += x.val;
+    // Players who can play the group (main OR secondary position): { active, ir, taxi, sec = of them secondary only }.
+    count[o] = Object.fromEntries(GROUPS.map(g => {
+      const can = mine.filter(p => eligOf(p).some(x => GROUP(x) === g));
+      const n = w => can.filter(p => p.where === w).length;
+      return [g, { active: n('active'), ir: n('ir'), taxi: n('taxi'), sec: can.filter(p => GROUP(p.pos) !== g && p.where !== 'taxi').length }];
+    }));
   }
   const owners = Object.keys(sums);
-  const avg = Object.fromEntries(GROUPS.map(g => [g, owners.reduce((a, o) => a + sums[o][g], 0) / (owners.length || 1)]));
-  const ratio = Object.fromEntries(owners.map(o => [o, Object.fromEntries(GROUPS.map(g => [g, sums[o][g] / (avg[g] || 1)]))]));
-  return { ratio, sums, top, avg, count };
+  const mean = key => owners.reduce((a, o) => a + sums[o][key], 0) / (owners.length || 1);
+  const avg = Object.fromEntries([...KEYS, 'all'].map(g => [g, mean(g)]));
+  const ratio = Object.fromEntries(owners.map(o => [o, Object.fromEntries([...KEYS, 'all'].map(g => [g, sums[o][g] / (avg[g] || 1)]))]));
+  // Build label from each team's role split vs the league's average split.
+  const share = o => { const t = sums[o].all || 1, R = roles[o]; return { G: R.G / t, F: (R.SF + R.PF) / t, C: R.C / t, B: (R.PF + R.C) / t }; };
+  const sh = Object.fromEntries(owners.map(o => [o, share(o)]));
+  const lgShare = Object.fromEntries(['G', 'F', 'C', 'B'].map(g => [g, owners.reduce((a, o) => a + sh[o][g], 0) / (owners.length || 1)]));
+  const build = Object.fromEntries(owners.map(o => {
+    const d = g => sh[o][g] - lgShare[g];
+    const dPF = d('B') - d('C'); // power forwards' lean
+    const lean = ['G', 'F', 'C'].map(g => [g, d(g)]).sort((a, b) => b[1] - a[1]);
+    let [key, by] = lean[0];
+    if (d('C') >= HEAVY_MIN && dPF >= HEAVY_PF) [key, by] = ['B', d('B')]; // centers AND power forwards above the league
+    if (by < HEAVY_MIN) key = 'N';
+    return [o, { key, text: BUILDS[key], share: sh[o], league: lgShare, lean: by }];
+  }));
+  return { ratio, sums, top, avg, count, lineup, build };
 }
 
 // ---------- Team tracker ----------

@@ -427,6 +427,11 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   games, timing (Sleeper's total a day behind in season), Cup final (in game by game + matchups, NOT in Sleeper's
   total or Basketball-Reference: 2024-25 SGA 77 vs 76, Giannis 68 vs 67), All-Star Game in neither. Checked:
   2024-25 same top 5/10; 2023-24 All-Fantasy same 10, Brunson 8 -> 7, Durant 7 -> 9; ROY Jaquez/Podziemski swap.
+  BELOW THE CUT (owner, Dec 31 2026): every player list on Award races (Player of the Year, MVP, ROY, All-Stars race so far, All-
+  Fantasy, All-Rookie) also shows the next RACE_BELOW 5 players, numbered on, muted (.aw-below), the first under a dotted line
+  (.aw-cut); list(rows, value, sub, extra, below) in renderRaces. Steal of the Draft too (draftOfYear().stealsNext = picks 4-8;
+  steals stays the top 3 for the Awards banner). Team races (GM, Draft of the Year), named
+  All-Star teams and the award emails (racesSend) are unchanged.
   Rookie of the Year / All-Rookie Team (top 5) = DATA.rookies: total fantasy points, rookie =
   NBA games that season and none in the 10 seasons before (Sleeper's years_exp is wrong for
   some players, e.g. Amen Thompson, Yabusele); computed once per completed season, carried
@@ -479,6 +484,20 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   points with season/manager filters, sort (points, weeks, per start: 5+ starts first),
   search (accent-insensitive), and a breakdown by fantasy team and by season.
 - `assets/sync.js`: Google sign-in + Firestore sync of saved settings (see "Cross-device sync").
+- OFFICE REDESIGN + ARCHIVE (owner, Dec 31 2026, frontend-design plugin: "redesign the commish page ... add an archive section
+  that sections can be placed in (via a drop down at the bottom of each section ... 'move to archive')"; renderCommish in app.js,
+  .cmx-* at the end of styles.css): navy header .cmx-head (gold lock ring, title, chips season / weeks played / "Data built ... CT",
+  Run nightly update + help + sync box (.cm-run kept), MyGM / MyGM+ as dashed gold buttons .cmx-jump; old .page-head / .cm-plus /
+  .cm-groups markup gone, their CSS left unused). Desktop (1100px+): sticky navy "directory board" rail .cmx-rail = My GM / League
+  office / Test features (counts) + Archive (details, dashed top line, opens when the section shown is archived), open section =
+  gold pill. Under 1100px the rail hides and the section title .cmx-title is the picker (invisible select .cmx-pick over it,
+  optgroups incl. Archive). Above the body: group line (.cmx-where, "Archive · from League office") + big title. Under EVERY
+  section (outside #cm-body, so renderers never wipe it, and new TEST_FEATURES get it automatically): .cmx-foot with a "Section
+  options" select [data-cmarch] = "Move to archive" / "Restore to {group}"; picking it saves gm-cm-archive [tab ids] (gmSave;
+  'gm-cm-' in SYNCED) and repaints rail / title / foot in place (no reload of the section) + a green "Moved to archive" chip.
+  Archived sections still open by link. Header + rail rules are scoped under .cmx-head / .cmx-rail so theme.js keeps them as
+  drawn in dark mode (an unscoped .cmx-jump lost its dashed border). Checked 1440 light + dark, 402 light, 320 dark: archive,
+  reload keeps it, restore, picker, Test feature title with Beta, no overflow, no script errors.
 - `assets/commish.js`: Commissioner's office (#/commish, lock button under the menu, not in
   NAV). Header button "Run nightly update" opens GitHub's workflow page (owner taps Run
   workflow; no token is stored, the repo is public). Passcode asked every time the office is opened (flag also in sessionStorage cm-open so a reload or pull to refresh inside the office stays unlocked, owner Oct 2026; cleared when leaving the route or closing the app); only its
@@ -940,7 +959,21 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   In 2 years, >=110 green, <=90 red, plus "who counts" for the viewed team; small numbers under each
   score = players whose MAIN position is in that group (positionStrength().count = { active, ir, taxi }):
   active, IR in red (.pos-ir), (taxi) in parentheses; same in both views; who counts says "8 active ·
-  1 on IR · 6 on taxi" (owner, Oct 2026). Team needs (owner):
+  1 on IR · 6 on taxi" (owner, Oct 2026). LINEUP FIT (owner, Dec 31 2026; REPLACES best 3 G / 3 F / 2 C + main-position
+  counts above: "only 8 count when 9 start"): positionStrength fills Sleeper's 9 slots (LINEUP_SLOTS PG SG G SF PF F C UTIL
+  UTIL) with gm.js bestFit, every fantasy_positions entry counts (eligOf). Step 1 = most total points; step 2 places those 9 so
+  the better player takes the more specific slot (SLOT_W C 3 > PG/SG/SF/PF 2 > G/F 1 > UTIL 0): a PF/C better than the
+  team's centers plays C ("2nd" mark), UTIL = best 2 left of any position. Groups G (PG+SG+G), F (SF+PF+F), C (C slot), U
+  (UTIL) + all; returns lineup[o] = [{ slot, p, val, sec, role }], ratio { G, F, C, U, all }, count (can play the group, main
+  or 2nd: { active, ir, taxi, sec }), build[o] = Guard / Forward / Center heavy (biggest share lean over the league's, >=
+  HEAVY_MIN 4 pts), Big man heavy (centers +4 AND power forwards +HEAVY_PF 3), else Balanced; roles: G/F/UTIL slots use main
+  position. Card: G / F / C / UTIL / Lineup / Build chip (.pos-build, tooltip = shares) / Needs; who counts lists each slot.
+  teamNeeds + the table's Needs now include UTIL (U < 95 now / < 90 later). Evaluator Positions row adds UTIL. Team tracker G/F/C
+  snapshots change meaning (C = one slot) = one jump in its charts from Dec 31 2026. Dec 31 build: jimmycooks2 Big man, TRT3 /
+  loganzarvell / BenDover Guard, tzola13 + Parma Center, simeon Forward, bigtrey5456 Balanced. Step 2 is STRICT tiers (SLOT_W C 1e8 > PG/SG/SF/PF 1e4 > G/F 1 > UTIL 0; a soft +1-3% boost had left
+  Sengun 39 at PF behind Clingan 33 at C). IN 4 YEARS (owner, Dec 31 2026): third chip (when later4; phones <= 380px say Now / 2 years
+  / 4 years) = dynasty.js p.v4 (v[2] x ageMult(age+2) x ageMult(age+3), never in the score), taxi in, Needs under 90 like 2 yrs.
+  Dec 31 build in 4 yrs: loganzarvell 119 / tzola13 109 lead, Parma 97 Big man heavy (Fears, Sengun, Murray-Boyles). Team needs (owner):
   teamNeeds() in app.js = positions under 95 now (red chips) or under 90 in 2 yrs (gold), outlook
   shopping style (Proven starters now / Youth + picks / Younger core), Taxi full (15), No {next} 1st;
   shown as a "Needs" row on every Managers card and a Needs column in the Position strength table.
@@ -1509,6 +1542,18 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   position chips [data-kpos], cards drag between columns (kanbanDone: category / order / cut saved, custom: true; Taxi + IR stay
   synced), cut sort buttons, Customize categories. Checked 320 / 402 dark + desktop: all 3 tabs, swap, kanban drag, drawer moves,
   NBA view, no overflow, no script errors.
+  EVERYONE HEALTHY (owner, Dec 31 2026: "look at how the team looks without injuries"; MyGM + MyGM+, own fantasy team only): green
+  switch .dc-heal "✚ Everyone healthy" in the Depth Chart tools (DC.heal = which chart is open, this visit). On = renderDepth heals
+  the player list (injury null, Sleeper IR -> bench, ESPN injuries ignored; p.wasIr / p.wasHurt -> green ".dcb-healed" chip "✚ IR" /
+  "✚ Hurt"), healthy = true. SEPARATE, EDITABLE HEALTHY CHART (owner, same day: "let me edit it but it doesn't reflect the current
+  depth chart which is the actual depth chart"): key / dkey = gm-dc-healchart-{owner} / gm-dc-healdesig-{owner} (order,
+  designations, Cut List; synced via 'gm-dc-'), every tool works (drags, ⋮, Auto-generate = resets the healthy chart only, Lineup
+  swaps, Roster moves). Unedited = automatic at full health: autoDesigs + dcAuto take opts.val = FP/G, or for players under
+  HEAL_MIN_GP 5 games the larger of it and the full-health dynasty v[0] (desigDynasty), so a long-injured star still ranks. The real
+  chart (gm-dc-chart- / gm-dc-desig-, read by the Assistant Coach / teamDesigs / Rosters) is never touched; no IR-sync saves and no
+  publishS9 while it's on. Another manager's team: no switch. Checked Dec 31 2026 (Parma): healthy auto Starting 9 adds Haliburton,
+  Banchero, Kyshawn George, Anunoby; a move + designation change saved only to the heal keys (real keys byte-identical), off = the
+  real chart, back on = the edits are still there; 402 px no overflow.
   ASSISTANT COACH REDESIGNED (owner, Dec 4 2026, "Assistant Coach next"; CSS only, scoped .mygm-coach, end of styles.css): every
   matchup panel (.mb-panel = flex column, order: .mb-head 1, .mb-odds 2, rest 3) opens on a navy scoreboard: team names, locked
   scores in Big Shoulders 60px (42 phones, 34 <= 360px), starters-left in gold, the gap in the middle (green / red on navy), then

@@ -188,8 +188,10 @@ export function draftOfYear(DATA, season) {
   };
   const c = draftClasses(draftGrades(asOf), season);
   const rows = c.rows.filter(r => r.grade);
-  const steals = c.picks.filter(p => p.z != null).sort((a, b) => b.z - a.z).slice(0, 3);
-  return rows.length ? { winner: rows[0], rows, steal: c.steal, steals } : null;
+  const ranked = c.picks.filter(p => p.z != null).sort((a, b) => b.z - a.z);
+  const steals = ranked.slice(0, 3);
+  const stealsNext = ranked.slice(3, 8); // Award races: the next 5 under the cut (owner, Dec 31 2026)
+  return rows.length ? { winner: rows[0], rows, steal: c.steal, steals, stealsNext } : null;
 }
 
 // Report card: a manager across every rookie draft.
