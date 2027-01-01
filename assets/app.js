@@ -7634,6 +7634,13 @@ async function teamDesigs(owner) {
   const saved = gmLoad(`gm-dc-desig-${owner}`, null);
   const cur = DATA.seasons.at(-1);
   const sim = TRADE_SIM?.teams.has(owner);
+  // Auto-sync from the healthy chart (Jan 1 2027), so the coach / Rosters follow it without opening the Depth Chart.
+  if (!sim && gmLoad(`gm-dc-healsync-${owner}`, {}).on) {
+    try {
+      const [bk, ranks, dyn, espn] = await Promise.all([loadBreakdown(DATA, { list: 'team', owner, season: cur.season }), fpgRanks(DATA, cur.season), desigDynasty(), espnInjuries(await get('/v1/players/nba', {})).catch(() => ({}))]);
+      if (bk && await healSync(owner, bk.players, ranks, dyn, espn)) return teamDesigs(owner);
+    } catch { /* keep the saved chart */ }
+  }
   if (dcCustom(saved) && !sim) {
     const r = (await get(`/v1/league/${cur.leagueId}/rosters`, []))?.find(x => x.owner_id === owner);
     const fix = r ? dcIrSync(saved, new Set(r.reserve ?? []), new Set(r.players ?? []), new Set(r.taxi ?? [])) : null;
@@ -7781,6 +7788,51 @@ function dcChart(players, saved, auto) {
   for (const pos of DEPTH_POS) for (const pid of auto.cols[pos] ?? []) if (!placed.has(pid)) { cols[pos].push(pid); placed.add(pid); if (saved && !known.has(pid)) fresh.add(pid); }
   return { cols, fresh };
 }
+// SYNC FROM THE HEALTHY CHART (owner, Jan 1 2027: "a button for a one time sync with healthy depth chart ... and a toggle ... that
+// makes it so as players get healthy it auto syncs"). The real chart (gm-dc-chart- / gm-dc-desig-) = the healthy chart
+// (gm-dc-healchart- / gm-dc-healdesig-, or automatic at full health) fitted to TODAY's injuries: players who can't play now (Sleeper
+// IR spot, Sleeper Out / IR / Sus, ESPN Out or out for the season) drop to the bottom of their row and leave the Starting 9 (to
+// Rotation; IR-spot players to IR via dcIrSync), and the open Starting 9 spots are filled from the healthy players left (the healthy
+// chart's Starting 9 stay in, the rest by FP/G on Sleeper's 9 slots). The real Cut List is kept. Auto-sync = gm-dc-healsync-{owner}
+// { on, sig } (synced via 'gm-dc-'): the sync runs again whenever who's out, the roster or the healthy chart changes (sig), from the
+// Depth Chart and from teamDesigs (Assistant Coach / Rosters), so manual edits to the real chart stay until one of those changes.
+// The real chart before the last sync is kept in gm-dc-presync-{owner} for "Undo sync".
+const healOut = (p, espn) => p.slot === 'IR' || injBad(p.injury) || Boolean(espn?.[p.pid]?.ofs) || /^out/i.test(espn?.[p.pid]?.status ?? '');
+async function healSync(owner, players, ranks, dynFull, espn, { force = false } = {}) {
+  const S = gmLoad(`gm-dc-healsync-${owner}`, {});
+  if (!force && !S.on) return false;
+  const hChart = gmLoad(`gm-dc-healchart-${owner}`, null);
+  const hDesig = gmLoad(`gm-dc-healdesig-${owner}`, null);
+  const out = new Set(players.filter(p => p.slot !== 'TX' && healOut(p, espn)).map(p => p.pid));
+  const sig = JSON.stringify([hChart?.at ?? 0, hDesig?.at ?? 0, [...out].sort(), players.map(p => `${p.pid}${p.slot === 'TX' ? 't' : p.slot === 'IR' ? 'i' : ''}`).sort()]);
+  if (!force && S.sig === sig) return false;
+  const healed = players.map(p => ({ ...p, injury: null, slot: p.slot === 'IR' ? 'BN' : p.slot }));
+  const val = p => { const fp = p.tot?.gp ? p.avg.fp : 0; return (p.tot?.gp ?? 0) >= HEAL_MIN_GP ? fp : Math.max(fp, dynFull?.[p.pid]?.v?.[0] ?? 0); };
+  const hd = dcCustom(hDesig) ? { ...hDesig.d } : autoDesigs(healed, ranks, { healthy: true, dyn: dynFull, val });
+  const hStarts = new Set(Object.keys(hd).filter(pid => hd[pid] === 'start'));
+  const hCols = dcChart(healed, hChart, dcAuto(healed, pid => dynFull?.[pid]?.score ?? null, hStarts, { healthy: true, val })).cols;
+  // Starting 9 for today: healthy S9 players who can play, topped up by FP/G on the 9 slots.
+  const d = { ...hd };
+  for (const pid of Object.keys(d)) if (out.has(pid) && d[pid] === 'start') d[pid] = 'rot';
+  const pool = players.filter(p => p.slot !== 'TX' && !out.has(p.pid));
+  const fpg = p => (p.tot?.gp ? p.avg.fp : 0);
+  const { slotOf } = bestFit(DC_SLOTS.length, pool.length, (c, s) => (slotFits(DC_SLOTS[s], pool[c].pos) ? (hStarts.has(pool[c].pid) ? 1e6 : 0) + fpg(pool[c]) + 0.001 : null));
+  for (const pid of Object.keys(d)) if (d[pid] === 'start') d[pid] = 'rot';
+  slotOf.forEach((s, c) => { if (s >= 0) d[pool[c].pid] = 'start'; });
+  const real = gmLoad(`gm-dc-desig-${owner}`, null) ?? {};
+  let D = { ...real, d, order: hDesig?.order ?? {}, cut: real.cut ?? [], custom: true, autoIr: [], autoTx: [] };
+  const fix = dcIrSync(D, new Set(players.filter(p => p.slot === 'IR').map(p => p.pid)), new Set(players.map(p => p.pid)), new Set(players.filter(p => p.slot === 'TX').map(p => p.pid)));
+  if (fix) D = { ...D, ...fix };
+  const cols = Object.fromEntries(DEPTH_POS.map(pos => { const list = hCols[pos] ?? []; return [pos, [...list.filter(pid => !out.has(pid)), ...list.filter(pid => out.has(pid))]]; }));
+  if (force) gmSave(`gm-dc-presync-${owner}`, { at: Date.now(), chart: gmLoad(`gm-dc-chart-${owner}`, null), desig: gmLoad(`gm-dc-desig-${owner}`, null) });
+  const at = Date.now();
+  gmSave(`gm-dc-chart-${owner}`, { at, cols });
+  gmSave(`gm-dc-desig-${owner}`, { ...D, at });
+  gmSave(`gm-dc-healsync-${owner}`, { ...S, sig, last: at, out: [...out] });
+  delete DESIG_CACHE[owner];
+  delete SLOT_TOP_CACHE[owner];
+  return true;
+}
 // Depth Chart section (redesign, Dec 4 2026): an open section with Home's heading instead of a card box.
 const dcSec = (title, html, { cls = '', sub = '' } = {}) => `<section class="dcx-sec ${cls}">
     <div class="hx-head dcx-head"><h2>${title}</h2>${sub ? `<small>${sub}</small>` : ''}</div>${html}</section>`;
@@ -7844,6 +7896,9 @@ async function renderDepth(body, params) {
   // Their shared Starting 9 (s9/{owner}: real picks + spots), else automatic; sharedCols puts those players at their spots.
   const sharedS9 = foreign ? await loadSharedS9(me) : null;
   const sharedCols = sharedS9 ? { cols: Object.fromEntries(DEPTH_POS.map(pos => [pos, Object.entries(sharedS9.s).filter(([, sp]) => sp.replace(/\d+$/, '') === pos).sort((a, b) => parseInt(a[1].slice(pos.length), 10) - parseInt(b[1].slice(pos.length), 10)).map(([pid]) => pid)])) } : null;
+  // Auto-sync from the healthy chart (Jan 1 2027): runs only when it's on and someone's health / the roster / the healthy chart changed.
+  const canSync = fantasyView && !heal && !foreign && !isTradeSim();
+  const synced = canSync ? await healSync(me, players, ranks, dynFull, espnRaw) : false;
   // cut = the Cut List (owner, Oct 29 2026): ordered [pid], a red "Cut" tag on top of any designation tint.
   // rawDesig = what's saved; desig = the same with d = your designations once you've changed any (custom), else the
   // automatic ones (AUTO_D, worked out once per page from this season's FP/G and league ranks).
@@ -8040,10 +8095,11 @@ async function renderDepth(body, params) {
     const how = !fantasyView || ro || heal || mode !== 'chart' ? '' : `<details class="dcx-how"><summary>How the depth chart works</summary><p class="dc-help">This is the depth chart the Assistant Coach uses. Players in a Sleeper IR spot go into IR and drop to the bottom of their row; when one comes off IR he stays there, uncategorized, until you move him. The Auto-generate button resets the order and designations (your Cut List stays). Automatic order: the Starting 9 first, then the healthy bench by fantasy points per game, players without a game yet (by dynasty score), Out, taxi, then IR. Rows = each player’s main Sleeper position; an empty row borrows the best player who can also play there. L = locked points this season (weeks locked in parentheses).</p>${fpNote('game')}</details>`;
     return `<div class="dcy-tools">
       ${fantasyView && !ro ? '<button type="button" class="btn dc-auto">Auto-generate</button>' : ''}${fantasyView && !foreign ? `<label class="dc-check dc-heal${heal ? ' on' : ''}"><input type="checkbox" data-heal${heal ? ' checked' : ''}> ✚ Everyone healthy</label>` : ''}
+      ${canSync ? (() => { const S = gmLoad(`gm-dc-healsync-${me}`, {}); const pre = gmLoad(`gm-dc-presync-${me}`, null); return `<span class="dc-sync"><button type="button" class="btn dc-syncbtn" data-healsync>↻ Sync from healthy chart</button><label class="dc-check dc-autosync${S.on ? ' on' : ''}"><input type="checkbox" data-autosync${S.on ? ' checked' : ''}> Auto-sync as players get healthy</label>${pre ? '<button type="button" class="dc-unsync" data-unsync>Undo sync</button>' : ''}</span>`; })() : ''}
       <label class="dc-check dc-advtog"><input type="checkbox" data-dcadv${advOn() ? ' checked' : ''}> Advanced view</label>
       ${fantasyView ? `<label class="dc-check"><input type="checkbox" data-hidetaxi${hideTaxi() ? ' checked' : ''}> Hide taxi <small>(${players.filter(p => p.slot === 'TX').length})</small></label>` : ''}
       ${adv}</div>
-      <p class="dc-status dcy-status">${status}</p>${how}`;
+      <p class="dc-status dcy-status">${status}</p>${canSync && gmLoad(`gm-dc-healsync-${me}`, {}).on ? (() => { const S = gmLoad(`gm-dc-healsync-${me}`, {}); const outN = (S.out ?? []).filter(pid => byId[pid]).map(pid => esc(byId[pid].name)); return `<p class="dc-syncnote${synced ? ' fresh' : ''}">↻ <b>Auto-sync is on.</b> ${synced ? 'Just updated from your healthy chart.' : S.last ? `Last synced ${esc(new Date(S.last).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}.` : ''} This chart follows your healthy one: whenever someone gets hurt or healthy (or you edit the healthy chart), it re-syncs${outN.length ? `, with ${outN.join(', ')} moved down while out` : ''}. Changes you make here stay until the next re-sync.</p>`; })() : ''}${how}`;
   };
 
   // ---- A: the board ----
@@ -8350,10 +8406,42 @@ async function renderDepth(body, params) {
   }
   const page = $('.dc-page', body); // new on every render, so a sync redraw never doubles the listeners
   page.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-open]')) { e.preventDefault(); e.target.click(); } });
+  // Sync from the healthy chart (Jan 1 2027): one-time button + Undo (puts back the chart from before the last sync).
+  page.addEventListener('click', async e => {
+    if (e.target.closest('[data-healsync]')) {
+      if (dcCustom(rawDesig()) || gmLoad(key, null)) { if (!confirm('Replace your depth chart with your healthy chart? Players who are out right now drop to the bottom of their row and out of the Starting 9, and the next healthy players move up. Your Cut List stays. You can undo this.')) return; }
+      await healSync(me, players, ranks, dynFull, espnRaw, { force: true });
+      DC.open = null; DC.menu = null; DC.slot = null;
+      renderDepth(body, params).catch(() => {});
+      return;
+    }
+    if (e.target.closest('[data-unsync]')) {
+      const pre = gmLoad(`gm-dc-presync-${me}`, null);
+      if (!pre || !confirm('Put back the depth chart you had before the last sync? Auto-sync will be turned off.')) return;
+      const S = gmLoad(`gm-dc-healsync-${me}`, {});
+      gmSave(`gm-dc-healsync-${me}`, { ...S, on: false });
+      gmSave(key, pre.chart ? { ...pre.chart, at: Date.now() } : null);
+      gmSave(dkey, pre.desig ? { ...pre.desig, at: Date.now() } : null);
+      gmSave(`gm-dc-presync-${me}`, null);
+      delete DESIG_CACHE[me]; delete SLOT_TOP_CACHE[me];
+      DC.open = null; DC.menu = null; DC.slot = null;
+      renderDepth(body, params).catch(() => {});
+    }
+  });
   page.addEventListener('change', e => {
     if (e.target.matches('[data-dcadv]')) { gmSave('gm-dc-adv', e.target.checked); draw(); if (e.target.checked) loadDcL5(cur).then(() => { if (inOffice()) draw(); }); return; }
     if (e.target.matches('[data-heal]')) { DC.heal = e.target.checked; DC.open = null; DC.menu = null; DC.slot = null; renderDepth(body, params).catch(() => {}); return; }
     if (e.target.matches('[data-hidetaxi]')) { gmSave('gm-dc-hidetaxi', e.target.checked); DC.menu = null; draw(); return; }
+    if (e.target.matches('[data-autosync]')) {
+      const on = e.target.checked;
+      if (on && dcCustom(rawDesig()) && !gmLoad(`gm-dc-presync-${me}`, null) && !confirm('Turn on auto-sync? Your depth chart will be replaced by your healthy chart (fitted to today’s injuries) now and every time someone gets hurt or healthy. “Undo sync” brings back the chart you have now.')) { e.target.checked = false; return; }
+      const S = gmLoad(`gm-dc-healsync-${me}`, {});
+      if (on && !gmLoad(`gm-dc-presync-${me}`, null)) gmSave(`gm-dc-presync-${me}`, { at: Date.now(), chart: gmLoad(key, null), desig: gmLoad(dkey, null) });
+      gmSave(`gm-dc-healsync-${me}`, { ...S, on, sig: on ? '' : S.sig }); // '' = sync right away
+      DC.open = null; DC.menu = null; DC.slot = null;
+      renderDepth(body, params).catch(() => {});
+      return;
+    }
     // Category name / short label (Customize categories): saved when the field is left or Enter is pressed.
     const catField = e.target.closest('[data-cat-name], [data-cat-short], [data-cat-desc]');
     if (catField) {
@@ -14625,6 +14713,7 @@ const WHATS_NEW = [
     ] },
     { icon: 'users', title: 'Depth Chart', href: '#/mygm?tab=depth', items: [
       { id: '2027-01-01-dc-healthy', text: 'Everyone healthy: see and edit how your team lines up at full health. Your real depth chart stays as it is.' },
+      { id: '2027-01-01-dc-sync', text: 'Sync from healthy chart: copy your healthy chart into your real one, with anyone hurt moved down. Turn on Auto-sync and it keeps up as players get hurt or come back.' },
       { id: '2027-01-01-dc-adv', text: 'Advanced view on every tab (depth chart, Lineup and Roster moves): age, every position, last 5 games, minutes, usage and lock habits.' },
       { id: '2027-01-01-dc-avglk', text: 'Every player card shows his locked points and average per week locked.' },
     ] },

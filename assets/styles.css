@@ -8575,3 +8575,14 @@ button.gm-game.gm-vsbtn.on b { color: var(--navy-700); }
   .ntx-addbar small { display: none; }
   .ntx-addbar { justify-content: flex-end; }
 }
+
+/* ===== HEALTHY SYNC (Depth Chart, Jan 1 2027) ===== */
+.dc-sync { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dc-syncbtn { padding: 6px 11px; border-radius: 999px; border: 1px solid #2f9e6a; color: #1f7a50; background: #fff; font-weight: 700; }
+.dc-syncbtn:hover { background: #eaf7f0; }
+.dc-check.dc-autosync { padding: 6px 11px; border: 1px dashed #2f9e6a; border-radius: 999px; color: #1f7a50; background: #fff; }
+.dc-check.dc-autosync.on { border-style: solid; background: #2f9e6a; color: #fff; }
+.dc-check.dc-autosync input { accent-color: #1f7a50; }
+.dc-unsync { border: 0; background: none; color: #b23a3a; text-decoration: underline; font-size: 12px; padding: 4px 2px; cursor: pointer; }
+.dc-syncnote { margin: 6px 0 0; padding: 7px 11px; border-left: 4px solid #2f9e6a; background: #eef8f2; color: #1d4d36; font-size: 12.5px; border-radius: 0 8px 8px 0; }
+.dc-syncnote.fresh { background: #dff3e8; }
