@@ -247,7 +247,7 @@ function collectBright(rules, vars) {
 // Containers that are ALREADY dark in light mode (sidebar, the 2K card, fight cards...): rules scoped inside them were
 // designed for a dark background and are left exactly as they are. KEEP = badges drawn on such a card whose
 // selectors don't name it.
-const KEEP = ['.bk-total', '.bk-sc', '.bk-dyn', '.bk-lock', '.pc', '.bk-mchip', '.bk-stitch', '.bk-mdot', '.bk-hexhl', '.bk-gauge', '.bk-fbar-g', '.ib-band', '.ib-crest', '.ib-big'];  // .ib-* = Inbox letterheads + crests (Dec 9 2026). .pc = Sleeper position-color boxes (Nov 11 2026): same in both themes
+const KEEP = ['.bk-total', '.bk-sc', '.bk-dyn', '.bk-lock', '.pc', '.bk-mchip', '.bk-stitch', '.bk-mdot', '.bk-hexhl', '.bk-gauge', '.bk-fbar-g', '.ib-band', '.ib-crest', '.ib-big', '.ijx-rb', '.ijx-rb-h', '.ijx-rb-col', '.ijx-rb-seg', '.ijx-rb-pile', '.ijx-rb-av', '.ijx-rb-names', '.ijx-board', '.ijx-tabs', '.ijx-live', '.ijx-st', '.trx-ban', '.trx-ban-s', '.trx-ban-ic', '.trx-ban-w', '.trx-ban-r', '.trx-ban-t', '.trx-rod', '.trx-board', '.trx-mgr', '.trx-medal'];  // .ib-* = Inbox letterheads + crests (Dec 9 2026). .pc = Sleeper position-color boxes (Nov 11 2026): same in both themes // .ijx-* = Injury Report header parts on navy (Jan 1 2027)
 let DARK = [];
 function collectDark(rules, vars) {
   for (const r of rules) {

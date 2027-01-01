@@ -74,7 +74,7 @@ export async function renderAdvanced(body, params, h) {
   O.view = VIEWS.includes(params.get('view')) ? params.get('view') : params.get('p') || params.get('ps') ? 'players' : 'leaders';
   if (params.get('kind')) O.kind = params.get('kind') === 'fantasy' ? 'fantasy' : 'nba';
   if (params.get('nba') && NBA_TEAM_CODES.includes(params.get('nba'))) O.teams = [params.get('nba'), ...O.teams.filter(t => t !== params.get('nba'))].slice(0, MAX);
-  const fteam = params.get('team') || COMMISH;
+  const fteam = params.get('team') || ME;
   const saveO = () => gmSave('gm-adv-opts', { ...O });
   // ?p=pid (2K card link): put him in the tray if there's room.
   const tray = () => gmLoad('gm-bk-cmp', []).filter(Boolean).slice(0, MAX);
@@ -459,7 +459,6 @@ export async function renderAdvanced(body, params, h) {
     if (!me) return betaCard('Fantasy teams', '<p class="empty">No locked points yet this season.</p>');
     const owners = (DATA.seasons.at(-1).teams ?? []).map(t => t.owner ?? t.o ?? t).filter(o => typeof o === 'string');
     const ownerList = [...new Set([...owners, ...Object.keys(teams)])].filter(o => teams[o]);
-    const pick = `<select class="as-fsel" aria-label="Fantasy team">${ownerList.map(o => `<option value="${o}"${o === me ? ' selected' : ''}>${esc(teamName(o, season === 'career' ? cur.season : season))}</option>`).join('')}</select>`;
     const t = teams[me];
     const key = O.ftree === 'starts' ? 'starts' : 'pts';
     const items = Object.entries(t.by).map(([pid, b]) => ({ v: b[key], share: b[key] / (key === 'pts' ? t.pts : t.starts), label: shortName(pid), pid, still: ownerOf[pid] === me,
@@ -469,7 +468,7 @@ export async function renderAdvanced(body, params, h) {
     const color = r => { const i = ranked.indexOf(r); return !r.still ? '#b9bfcc' : ['#7a560a', '#9a6d10', '#b88520', '#d9a53f', '#e4b964', '#ecc983', '#f2d8a3', '#f6e4bf'][Math.min(i, 7)]; };
     const rows = ownerList.map(o => { const x = teams[o]; const tops = Object.values(x.by).map(b => b.pts).sort((a, b) => b - a); return { o, pts: x.pts, starts: x.starts, n: Object.keys(x.by).length, top1: tops[0] / x.pts, top3: tops.slice(0, 3).reduce((s, v) => s + v, 0) / x.pts, per: x.pts / x.starts }; }).sort((a, b) => b.pts - a.pts);
     const tbl = `<div class="as-scroll"><table class="as-ptable as-ftable"><thead><tr><th>Team</th><th>Locked</th><th>Per start</th><th>Players</th><th>Top 3 share</th></tr></thead><tbody>${rows.map(r => `<tr class="${r.o === me ? 'cm-me' : ''}"><th>${esc(teamName(r.o, season === 'career' ? cur.season : season))}</th><td>${Math.round(r.pts).toLocaleString()}</td><td>${f1(r.per)}</td><td>${r.n}</td><td><div class="as-sbar"${tipAttr(esc, `Top player ${pc(r.top1)}, top 3 ${pc(r.top3)} of the locked points`)}><i style="width:${(r.top3 * 100).toFixed(1)}%;background:#d9a53f"></i><span>${pc(r.top3)}</span></div></td></tr>`).join('')}</tbody></table></div>`;
-    return `${betaCard('Who carried the team', `<div class="as-row">${pick}${seg('ftree', [['pts', 'Locked points'], ['starts', 'Starts']], O.ftree)}</div>
+    return `${betaCard('Who carried the team', `<div class="as-row">${seg('ftree', [['pts', 'Locked points'], ['starts', 'Starts']], O.ftree)}</div>
       <svg class="as-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Locked points by player">${treeSvg(items, W, H, color)}</svg>${tipLine}
       <p class="cm-rule">Box = each player's share of the team's locked points (or starts), ${leagueWords()}, every game type. Grey = not on the roster today.</p>`, { sub: esc(teamName(me, season === 'career' ? cur.season : season)) })}
       ${betaCard('Star power vs depth', `${tbl}<p class="cm-rule"><b>Top 3 share</b> = how much of the team's locked points came from its 3 best players (high = star-driven, low = deep). Per start = locked points per starter-week. Covers ${leagueWords()}.</p>`, { sub: leagueWeeks() ? `all 8 teams · ${DWIN[leagueWin()][0].toLowerCase()}` : 'all 8 teams' })}`;
@@ -627,7 +626,8 @@ export async function renderAdvanced(body, params, h) {
   };
   const leagueTeamLeaders = () => {
     const o = leagueOwners.includes(fteam) ? fteam : ME;
-    return teamLeadersCard(`Team leaders: ${esc(teamName(o, cur.season))}`, 'top 5 on each board + league rank · current roster (pick the team above)', pid => ownerOf[pid] === o);
+    const sel = `<div class="as-row"><select class="as-fsel" aria-label="League team">${leagueOwners.map(x => `<option value="${x}"${x === o ? ' selected' : ''}>${esc(teamName(x, cur.season))}${x === ME ? ' (you)' : ''}</option>`).join('')}</select></div>`;
+    return teamLeadersCard(`Team leaders: ${esc(teamName(o, cur.season))}`, 'top 5 on each board + league rank · current roster incl. taxi', pid => ownerOf[pid] === o, sel);
   };
   // Team leaders on the Leaders tab (owner, Nov 15 2026): one picker for any league team or NBA team (O.ltl = 'L:<owner>' |
   // 'N:<code>', default your team).
@@ -861,7 +861,7 @@ export async function renderAdvanced(body, params, h) {
     if (O.view === 'leaders') cards = `${leadersWall()}${leadersTabTeam()}`;
     else if (O.view === 'teams') {
       const win = `<div class="asx-tools">${seg('win', dateWins ? PWINS : WINS, teamWin())}</div>`;
-      if (O.kind === 'fantasy') cards = `${dateWins ? `<div class="asx-tools">${seg('win', [['season', 'Season'], ...Object.entries(DWIN).map(([k, [l]]) => [k, l])], leagueWin())}</div>` : ''}${fantasyCards()}${leagueTeamLeaders()}`;
+      if (O.kind === 'fantasy') cards = `${dateWins ? `<div class="asx-tools">${seg('win', [['season', 'Season'], ...Object.entries(DWIN).map(([k, [l]]) => [k, l])], leagueWin())}</div>` : ''}${leagueTeamLeaders()}${fantasyCards()}`;
       else { const T = teamStats(); cards = `${win}${betaCard('NBA teams', teamPicker(), { sub: `${O.teams.length}/${MAX}` })}${nbaTeamLeaders()}${teamProfileCard(T)}${usageTreeCard()}${teamMapCard(T)}`; }
     } else if (O.view === 'report') cards = report();
     else cards = workspace();
@@ -943,7 +943,7 @@ export async function renderAdvanced(body, params, h) {
     page.querySelector('[data-lteam]')?.addEventListener('change', e => { O.lteam = e.target.value; saveO(); redraw(); });
     page.querySelector('[data-ltl]')?.addEventListener('change', e => { O.ltl = e.target.value; saveO(); redraw(); });
     page.querySelector('.as-tadd')?.addEventListener('change', e => { if (e.target.value) { O.teams = [...O.teams, e.target.value].slice(0, MAX); O.treeTeam = e.target.value; saveO(); redraw(); } });
-    page.querySelector('.as-fsel')?.addEventListener('change', e => { location.hash = link({ view: 'teams', kind: 'fantasy', team: e.target.value === COMMISH ? '' : e.target.value }); });
+    page.querySelector('.as-fsel')?.addEventListener('change', e => { location.hash = link({ view: 'teams', kind: 'fantasy', team: e.target.value === ME ? '' : e.target.value }); });
     const input = page.querySelector('.as-search input');
     if (input) {
       const fpOf = Object.fromEntries(lines.map(x => [x.pid, x.l.fp]));

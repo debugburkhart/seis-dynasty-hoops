@@ -1218,6 +1218,31 @@ export async function gameLog(DATA, pid, season) {
     .sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 
+// HIS LAST GAMES VS ONE TEAM (owner, Jan 1 2027; Assistant Coach: tap an upcoming game). Newest first, played games only, before
+// `before` (YYYY-MM-DD), walking back up to `back` NBA seasons from `season`. Every game is scored with THIS season's league scoring,
+// so old games compare (2023 used half a point per point; seasons before the league have no scoring of their own).
+// -> [{ date, season, away, team, fp, min, pts, reb, ast }]; cached per pid|opp for the visit.
+const VS_CACHE = {};
+export function vsTeam(DATA, pid, opp, season, before, n = 3, back = 6) {
+  const key = `${pid}|${opp}|${season}|${before}`;
+  return (VS_CACHE[key] ??= (async () => {
+    const scoring = await scoringFor(DATA, String(season));
+    const out = [];
+    for (let s = Number(season); s > Number(season) - back && out.length < n; s--) {
+      const weeks = await get(`/stats/nba/player/${pid}?season_type=regular&season=${s}&grouping=week`, {});
+      const games = Object.values(weeks ?? {}).flat()
+        .filter(g => g?.date && g.date < before && g.opponent === opp && !exhibitionRow(g) && played(g.stats))
+        .sort((a, b) => (a.date < b.date ? 1 : -1));
+      for (const g of games) {
+        if (out.length >= n) break;
+        const l = statLine(g.stats ?? {}, scoring);
+        out.push({ date: g.date, season: s, away: !!g.is_away_team, team: g.team ?? '', fp: l.fp, min: l.min, pts: l.pts, reb: l.reb, ast: l.ast });
+      }
+    }
+    return out;
+  })().catch(e => { delete VS_CACHE[key]; throw e; }));
+}
+
 // A player's season-by-season totals, each from that season's game log.
 export async function seasonLines(DATA, pid, seasons) {
   return (await Promise.all(seasons.map(async season => {

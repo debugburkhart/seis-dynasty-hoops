@@ -238,14 +238,16 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   localStorage wager-saved so the form shows it until GitHub publishes. Card stays up after
   week 15 until every paid week has a result.
   WHAT'S NEW IS BACK (owner, Dec 31 2026; REPLACES the note below): homeNew() draws a white strip (.hxn, gold top edge, end of
-  styles.css) ABOVE the Home scoreboard: items grouped by the DATE THEY WERE UPLOADED (owner: "date the changes to the day they were
-  uploaded"), newest first, 3 across on desktop, gold dot = not seen yet. WHATS_NEW = [{ id (unique, never reused), date, icon,
-  title, text, href | jump }]. Dismiss = every shown id saved to gm-new-seen (gmSave; SYNCED + MERGE list in sync.js = per Google
+  styles.css) ABOVE the Home scoreboard. PATCH NOTES (owner, Jan 1 2027: "group 12/31 and 1/1 updates as 1/1 ... keep updating it as
+  if it's one release ... section updates show up in the same spot, keep the links"): WHATS_NEW = releases [{ date, sections: [{
+  icon, title, href, items: [{ id (unique, never reused), text }] }] }], newest release first; one card per release, each section =
+  linked heading (.hxn-st) + bullets (.hxn-sec), gold dot = item not seen yet. Until the owner uploads, keep ADDING to the newest
+  release (same date, new items under the existing section if there is one); a new release starts after an upload. Dismiss = every shown id saved to gm-new-seen (gmSave; SYNCED + MERGE list in sync.js = per Google
   account, signed out = this device); the strip comes back when an item with a NEW id is added; once dismissed, a "Show what's new"
   button sits at the bottom of Home (clears gm-new-seen, redraws the strip on top, scrolls up). Not drawn in the commish Early
   hype preview. RULE (owner, ALWAYS): NEVER put anything changed in the Commissioner's office into What's new (office tabs, Test
   features, MyGM+, commish reports / tools, Award races...); only what managers and visitors see (public pages + MyGM). Add each
-  upload's other changes with that day's date. Dec 31 2026 items: Trade Trees, Rosters Records tab, frozen headers, Sleeper
+  upload's other changes with that day's date. Jan 1 2027 release (incl. the Dec 31 work): Trade Trees, Rosters Records tab, frozen headers, Sleeper
   game-log colors, Season chart in time order, Depth Chart Everyone healthy + Advanced view, Advanced Stats date windows, Inbox.
   WHAT'S NEW (owner, Oct 27 2026; homeNew in app.js, .hm-new-*): card right under the Main event (above the Props
   / Trade Court lines) listing new features with an icon, one line and a link: WHATS_NEW = [{ icon, title, text,
@@ -1570,6 +1572,10 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   · Lk P% · Best X (Wk W)" (lgsCounts this season; Lk% = weeks locked / LGS capped at 100, "a lock is a start"; best = biggest
   DL.playerWeeks row this season, ", live" for this week's Sleeper lock). Fantasy chart = this team's only (lockHere, "No starts or locks
   for this team yet"); NBA chart = any team's. Checked Parma 402 (Sengun LGS 20 · Lk 50% · Best 66 Wk 4), HOU NBA view, no overflow.
+  EVERY TAB (owner, Jan 1 2027: "advanced view on all depth chart sections (lineup and roster moves)"): the toggle shows in all 3 modes.
+  Lineup: court spots add advMini(p) (age · min + L5 pill), bench rows (brow) get advLines + lockHabits; Roster moves: kanban cards
+  (drow with .dck-card, kAdv) get advLines + lockHabits; .dcl-wrap / .dck-board get .adv. Every drow Locked line now ends "· N avg".
+  Checked 1440 + 402 dark, no overflow.
   EVERYONE HEALTHY (owner, Dec 31 2026: "look at how the team looks without injuries"; MyGM + MyGM+, own fantasy team only): green
   switch .dc-heal "✚ Everyone healthy" in the Depth Chart tools (DC.heal = which chart is open, this visit). On = renderDepth heals
   the player list (injury null, Sleeper IR -> bench, ESPN injuries ignored; p.wasIr / p.wasHurt -> green ".dcb-healed" chip "✚ IR" /
@@ -1616,6 +1622,42 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   Checked Dec 9 2026 (Parma, real data files): ~194 emails, folders / favorite / archive / subscriptions, 320 / 375 dark / 1280 /
   1440, a stubbed award doc. NOT tested: a real send (needs the commish sign-in + published rules).
   Same day (owner): the Injury Report no longer shows "Dyn N" on rows (still sorts by it as a tiebreak).
+  NOTES REDESIGNED (owner, Jan 1 2027, frontend-design skill; Desk -> Notes; .ntx-* at the end of styles.css, renderNotes draw() in app.js;
+  noteHtml, handlers and gm-desk-notes-{owner} unchanged): navy header (.hx-hero.ntx-hero) with a .txx-board Open / Pinned / Done and the
+  composer as a ruled index card (gold top edge, Ctrl/Cmd+Enter, gold Add note); then Pinned and Notes sections (hx-head + count), each a
+  grid of ruled index cards (.ntx-cards, auto-fill 270px; blue top strip, pinned = gold strip + a gold pin disc; the old "Pinned" text on
+  the date line is gone); Done = compact fold. Empty = dashed box. Checked 1440 light, 402 + 320 dark, add / pin / delete, no overflow.
+  TROPHY ROOM REDESIGNED (owner, Jan 1 2027, frontend-design skill; Desk -> Trophy Room; .trx-* at the end of styles.css, renderTrophyRoom
+  in app.js; data unchanged, trIc + the .tr-sec cards gone): navy header = .txx-board.trx-board Titles / Runner-up / No. 1 seeds / Playoff
+  trips N/M / Manager awards / Rivalry trophies + THE RAFTERS: a gold rod with one hanging banner per completed season, oldest left
+  (clip-path pennant; gold = title with trophy icon, silver = runner-up, navy = playoffs, faded = missed; season, finish, record + seed,
+  that season's team name; replaces the Season by season table) + a dashed In progress banner for the current season; swipes sideways
+  on phones. Then hx-grid: left = Records held, Personal records (rows with a 5px gold / teal edge), Player honors (photo grid); right =
+  Manager awards (navy rows, gold medal disc), Rivalry trophies (gold ring when held). Row titles / values use color: inherit on
+  purpose: the gold ::before edge makes theme.js treat the row as bright and keep explicit text colors (dark text in dark mode).
+  theme.js KEEP: .trx-ban*, .trx-rod, .trx-board, .trx-mgr, .trx-medal. Checked 1440 light, 402 + 320 dark, no overflow.
+  INJURY REPORT REDESIGNED (owner, Jan 1 2027, frontend-design skill; Desk -> Injury Report; .ijx-* at the end of styles.css,
+  renderInjuries draw() in app.js; data, modes, handlers unchanged): navy header (.hx-hero.ijx-hero): title + live dot, team + week
+  line, .txx-board On your report (taxi count) / Out all week N / May miss part (active roster, injWeekCall) / League-wide (out for
+  season); RETURN BOARD (returnBoard) = your injured players in windows along one recovery bar green -> red: Any day (DTD with no
+  date or due within a day) / This week (by this fantasy week's last game date) / Next week / 2-4 weeks / 1-2 months / Longer (incl.
+  out for season) / No timeline (Out / IR without an ESPN estimate, column only when used); photo pile + last names, tap = Rosters
+  card. Phones <= 700px: the bar runs down the left, one window per row. Views = button tabs .ijx-tabs along the header's bottom
+  (counts). Then hx-grid: left = the view's list (rows get a 5px status edge: s-bad red / s-dtd amber / s-ok green; navy NBA team
+  heads), right = Recent changes (#inj-recent, redrawn alone by its chips), Subscriptions fold, How it works fold (sources + fpNote).
+  My team's week chip now says Out all week / May miss part / Should play (week in the header). theme.js KEEP has .ijx-rb*,
+  .ijx-board, .ijx-tabs, .ijx-live, .ijx-st (dark mode turned the bar labels light). Checked 1440 light, 402 + 320 dark, all 4 views,
+  Recent changes chips, no overflow.
+  RETURN UPDATES (owner, Jan 1 2027): Team Doctor subscription doc-ret "Return updates" (ON by default) = only injury events where
+  a player moves back toward playing: IR -> Out / day-to-day, or IR / Out / day-to-day -> healthy (off the report; Sleeper status
+  first, ESPN's when Sleeper has none; msg.ret set in app.js inboxMessages). "Injury updates" renamed "All injury updates" (doc-upd)
+  and OFF by default. INBOX_TYPES 5th value false = off by default; isOn(sb, t) in inbox.js; gm-inbox-subs- saves only changes from
+  each default (true / false). A ret email shows when either subscription is on. Parma Jan 1 2027: 162 update emails -> 36.
+  WAGER BET DAY (owner, Jan 1 2027): the "Wager Week N: X pays" email adds "The bet will be placed on {day}" = the date with the most
+  NBA games (unique game_id in the season schedule) from the Monday after that fantasy week ends through that Sunday; ties = earlier
+  day; none = "once games are back". Checked wk 8 Wed Dec 16 (13), wk 9 Wed Dec 23 (15), wk 10 Sat Jan 2 (10) = Sleeper schedule.
+  LOCK CALL SIGN-OFF (owner, Jan 1 2027): both coach-lock emails (morning calls + live "Lock X?") end their opening paragraph with
+  ASS_COACH = "But what do I know, I’m an Ass. coach 🤷" (const near the top of app.js). Keep it on any new lock call email.
   INBOX COUNTS (owner, Dec 31 2026): rail Inbox = UNREAD only (gold pill, nothing when 0; it used to fall back to the total), Favorites
   = every favorited email (goes up 1 per favorite), Archive = none. The list header's "N emails · M unread" sits behind a chevron
   button .ib-cnt [data-cnt] (IB.cnt, closed each visit); a search still shows "N matches" directly.
@@ -1800,6 +1842,12 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   following the coach), others from oddsFor; the old gmOdds + "Expected final" lines under the board are gone (gmOdds still used by
   the Briefing). Checked: 4 panels, MyGM trim (other panels S9 strips only, 0 what-if, 0 Wait), 320 / 402 / desktop no overflow,
   dark mode.
+- LAST 3 VS THIS TEAM (owner, Jan 1 2027; coach cards, both pages): every UPCOMING game chip (cls next) is a button (.gm-vsbtn, dashed
+  edge); tap = panel .gm-vs under the chips (vsPanel / bindVs / fillVs in app.js; VS_OPEN keeps it across the 2-min refresh, one per
+  player): his last 3 PLAYED games vs that team, full date + year, @/vs, team he played for then, min / pts / reb / ast, FP, average.
+  breakdown.js vsTeam(DATA, pid, opp, season, before) = per-player game logs walking back up to 6 seasons, every game scored with THIS
+  season's league scoring (2023 half points / pre-league seasons have none). Checked: Dejounte Murray vs SAC 34 / 50 / 26 (Dec 12 2024,
+  Jan 22 2024, Dec 29 2023), 402 no overflow.
 - COACH WEEK SCROLLING (owner, Nov 15 2026, "Past final, future projected"; both pages): the coach card's head is now ‹ Week N ›
   (coachWeekNav / coachWeekHash in app.js, .cw-* in styles.css; ?week= in the URL, dropped for the week under way; "Back to this
   week (N)" link; chip This week / Final / Projected). Weeks = regularWeeks(season) = DATA.schedule weeks. gmWeek(params, { week })
@@ -2436,6 +2484,9 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   ?back= (not only ?ret=) points into #/commish / #/mygm / #/tradesim, so that back link returns to MyGM+ unlocked. A trade whose
   sides are both at 0 draws an even faded split bar (.ttx-none). Checked: sidebar item + active state, old link, 402, Rosters link
   + back.
+  TREE LINKS (owner, same day): every trade on Transactions (.txx-tree in the row's value box; a span with data-tree because the row is
+  itself a link to Rivalry, handled in renderTransactions), Trade Court (.tc-tree under Show the numbers) and Rivalry trade history
+  (courtLink, next to the Trade Court case) opens #/trade-trees?case=N with ret/retl = a floating back pill to that page.
   TRADE TREES REDESIGNED (owner, Dec 31 2026, frontend-design skill; .ttx-* at the end of styles.css, renderTradeTree in app.js;
   tradetree.js unchanged): navy header (.hx-hero.ttx-hero, id tt-tree) = Case N + date line (.tt-sub), one column per side (avatar
   ringed in the side color ttx-c0 blue / c1 gold / c2 teal, manager, team, big locked total, gold = leader), a bar split by each
@@ -3001,6 +3052,7 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   reb 5 / 8, ast 3 / 5, stl 1 / 2, blk 1 / 2, TO 2 / 3, min 25 / 29.9 (Sleeper: 1500 / 1794 s), +/- -5 / 5; FG / 3P / FT / GS
   plain (Sleeper colors none). Switch "Sleeper colors" under the table (gm-bk-slpc, default on, synced via gm-bk-) + a key fold.
   Checked Sengun 2026-27 (81 tiles, every one vs the cutoffs), switch off / on, 402 dark + desktop light, no overflow.
+  FP NEXT TO THE DATE (owner, Jan 1 2027): game log columns = week, Date, FP (gold .srt = the key column), Opp, GS, Min ... +/-.
   GAME LOG WEEKS (owner, Nov 2 2026): rows grouped by fantasy week (gameLog g.week), newest first: weekRows() adds a
   VERTICAL "WK N" cell on the far left of each week's first row (rowspan = its rows shown; owner asked for it on the
   side instead of a header row), navy with gold text, tooltip = the week's dates; table .bk-wklog: week column sticky
@@ -3083,7 +3135,7 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   #d3dbe7 / bronze / plain #7d8ca5; navy on the picked tr.on row), and .bk-fbar-g is in theme.js KEEP (dark mode had turned
   the light grey fills navy). Checked light + dark with a sample table. (3) Season by season:
   column chart (.bk-ych, FP/G per season, split by the fantasy teams that had him via stints, in TIME ORDER left to right (owner, Dec 31 2026: one segment per stretch, newest team on the right; a player who comes back gets another segment); key uses today's team names) with the
-  table in a fold .bk-yrfold (closed by default, BK.yrOpen). (4) Transactions = timeline (CSS only, #bk-tx: line + colored dots by kind).
+  table in a fold .bk-yrfold (OPEN by default since Jan 1 2027, owner; "Hide the full table" folds it, saved in gm-bk-yrtable, synced). (4) Transactions = timeline (CSS only, #bk-tx: line + colored dots by kind).
   (5) Badge colors card removed; .bk-gkey under the gauges (chips + "How badges work" fold with the same text, BK.keyOpen; own row via
   .bk-arch flex-wrap). Pills' old class margins reset (.bk-pills .bk-pill margin 0: the fantasy team pill sat out of line). Checked
   320 dark, 402, 1440: League / Team / NBA lists, picker change, fold, key, no overflow, no script errors.
@@ -3112,6 +3164,10 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   doesn't apply here). Locked points are saved per fantasy WEEK (no dates), so Who carried the team + Star power vs depth use the last
   1 / 2 / 4 FINISHED fantasy weeks (FWEEKS, leagueWeeks(), labels say which weeks); the Team leaders card uses the date windows (winOn()
   now covers both teams tabs). Checked: week 10 Parma 354, weeks 7-10 Parma 1,426 = DATA.playerWeeks sums; 375 px.
+  LEAGUE TEAMS PICKER (owner, Jan 1 2027: "the drop down doesn't allow for other teams"): renderMyGM forced ?team= to your own team on every tab but
+  Rosters / Depth, so MyGM kept snapping back; advanced is now on that list (the MyGM header still shows MYGM_ME). The picker (.as-fsel, all 8
+  current teams, "(you)") moved into the Team leaders card, which is now FIRST on League Teams (then Who carried the team, Star power);
+  default + blank-team value = ME (h.me), not COMMISH. Checked in MyGM+: switching to bigtrey5456 redraws all three cards for that team.
   ADVANCED STATS OVERHAUL (owner, Dec 4 2026, "build a b and c"; advstats-ui.js, .asx-* at the end of styles.css): header() = navy
   page header (title per tab, numbers, season chips, tabs Leaders / Players / Scouting report / NBA teams / League teams; the tab is
   kept in the URL via syncUrl, ?view=report). A: leadersWall() = one dropdown filter bar (.asx-fdd: Players incl. league-team select,
@@ -3144,6 +3200,8 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   entry"), boards sorted by his best rank; summary "On N boards · No. 1 on K", grouped by category, rank
   chip (.bk-recrk r1 / r3 / r10), value + season/week ctx, Dubious tag, board title links to #/records/{cat}?rec= with the back pill.
   Checked Wembanyama: 17 boards, No. 1 on 4; 402 dark, link + back pill.
+  TAB ROW FIT (owner, same day: "notes is cut off"): the 5 card tabs shorten by the CARD's width (.bk-info = container bkinfo;
+  & draft / & tags hidden under 580px, smaller type under 430 / 370 / 300px), not the screen's; checked 320 / 402 / 526 / 1280 / 1440.
   HEADSHOT LOGO (owner, Nov 11 2026, like Sleeper's player card; Rosters card only): .bk-photo has his NBA team logo
   (teamLogo, img.bk-plogo) behind the headshot (img.bk-pimg on top), MATCHED TO SLEEPER'S CARD (owner's screenshot): opacity .85,
   height 84% of the photo, square, left -12% (cut off on the left, over his left shoulder), top 8%; same on every card.

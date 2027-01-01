@@ -41,7 +41,7 @@ import { renderAdvanced } from './advstats-ui.js';
 import { renderContracts } from './contracts-ui.js';
 import { renderSleeperInsider } from './sleeperpriv-ui.js';
 import { DAYS, MIN_LOCKS, managerCards, seasonStarts } from './lockcard.js';
-import { DEPTH_POS, espnDepthChart, fpgRanks, leagueTradeBlock, loadLgs, lgsCounts, liveLocks, weekLegs, liveTeamScores, withLiveWeeks, withLiveLgs, withLockLgs, lgsSettled, AUTO_TAGS, DYN_MOVE, FORM, TRADE_TALK_DAYS, espnTrades, loadTradeTalk, recentForm, recentPickups, recentTrades, teamOptions, trendingAdds, weekSlate, NBA_TEAM_CODES, averages, championshipRings, espnInjuries, playerNews, returnEstimate, injuryNow, injuryDiff, INJ_LOG_VERSION, INJ_LOG_DAYS, gameLog, leagueDraftOf, loadBreakdown, loadNbaDraft, lockedTotals, playerAwards, leagueRanks, nbaDraftText, nbaTeamName, ownerAtWeek, teamLogo, totalOf, seasonTable as bkSeasonTable, fantasy as bkFantasy, statPool } from './breakdown.js';
+import { DEPTH_POS, vsTeam, espnDepthChart, fpgRanks, leagueTradeBlock, loadLgs, lgsCounts, liveLocks, weekLegs, liveTeamScores, withLiveWeeks, withLiveLgs, withLockLgs, lgsSettled, AUTO_TAGS, DYN_MOVE, FORM, TRADE_TALK_DAYS, espnTrades, loadTradeTalk, recentForm, recentPickups, recentTrades, teamOptions, trendingAdds, weekSlate, NBA_TEAM_CODES, averages, championshipRings, espnInjuries, playerNews, returnEstimate, injuryNow, injuryDiff, INJ_LOG_VERSION, INJ_LOG_DAYS, gameLog, leagueDraftOf, loadBreakdown, loadNbaDraft, lockedTotals, playerAwards, leagueRanks, nbaDraftText, nbaTeamName, ownerAtWeek, teamLogo, totalOf, seasonTable as bkSeasonTable, fantasy as bkFantasy, statPool } from './breakdown.js';
 
 // ---------- Navigation ----------
 
@@ -106,6 +106,8 @@ const yy = s => `’${String(s).slice(-2)}`;
 const avatarUrl = id => (id ? `https://sleepercdn.com/avatars/thumbs/${id}` : null);
 
 let DATA;
+// Sign-off on every Assistant Coach lock call email's opening paragraph (owner, Jan 1 2027).
+const ASS_COACH = 'But what do I know, I’m an Ass. coach 🤷';
 const name = id => DATA.owners[id]?.name ?? 'Unknown';
 
 function currentOwners() {
@@ -462,7 +464,7 @@ function tradeHistory(A, B) {
 function courtLink(t) {
   const c = courtCases().find(x => x.tx === t.tx);
   if (!c) return '';
-  return `<div class="tr-court"><a href="#/trade-court?case=${c.no}">${icon('scale')}<span>Trade Court · Case ${caseNo(c.no)}</span></a><span class="tr-court-me" data-key="${esc(c.key)}"></span></div>`;
+  return `<div class="tr-court"><a href="#/trade-court?case=${c.no}">${icon('scale')}<span>Trade Court · Case ${caseNo(c.no)}</span></a><a href="${esc(`#/trade-trees?${new URLSearchParams({ case: c.no, ret: location.hash, retl: 'Back to Rivalry' })}`)}">${icon('tree')}<span>Trade tree</span></a><span class="tr-court-me" data-key="${esc(c.key)}"></span></div>`;
 }
 
 // In a 3-team trade, who an asset came from.
@@ -1944,6 +1946,7 @@ function txxRow(m) {
   const sides = [...new Set(m.owners)];
   const who = m.owners[0] ?? m.adds[0]?.o ?? m.drops[0]?.o;
   const link = m.kind === 'trades' && sides.length >= 2;
+  const caseN = link ? courtCases().find(x => x.tx === m.i)?.no : null; // Trade tree link (owner, Dec 31 2026)
   const tag = link ? 'a' : 'div';
   const href = link ? ` href="#/rivalry?a=${encodeURIComponent(sides[0])}&b=${encodeURIComponent(sides[1])}&trade=${m.i}" title="Open this trade on the Rivalry page"` : '';
   const head = m.kind === 'trades'
@@ -1955,7 +1958,7 @@ function txxRow(m) {
     <li><${tag} class="txx-row k-${m.kind}${link ? ' txx-link' : ''}"${href}>
       <div class="txx-top">${head}<span class="txx-date">${shortDate(m.ts)}</span></div>
       ${body}
-      <div class="txx-val">${txValue(m)}${link ? `<span class="txx-open">Full trade ${icon('arrow')}</span>` : ''}</div>
+      <div class="txx-val">${txValue(m)}${link ? `<span class="txx-open">Full trade ${icon('arrow')}</span>` : ''}${link && caseN ? `<span class="txx-tree" data-tree="${caseN}" role="link" tabindex="0">${icon('tree')} Trade tree</span>` : ''}</div>
     </${tag}></li>`;
 }
 
@@ -2098,6 +2101,17 @@ function renderTransactions(main, params) {
     renderTransactions(main, params);
     scrollTo(0, y);
   });
+  // Trade tree link inside a trade row (the row itself is a link to Rivalry, so this one is a span handled here).
+  const goTree = e => {
+    const t = e.target.closest('[data-tree]');
+    if (!t || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    location.hash = `#/trade-trees?${new URLSearchParams({ case: t.dataset.tree, ret: location.hash, retl: 'Back to Transactions' })}`;
+  };
+  const pg = main.firstElementChild;
+  pg?.addEventListener('click', goTree, true);
+  pg?.addEventListener('keydown', goTree, true);
 }
 
 // ---------- Awards ----------
@@ -2870,7 +2884,7 @@ async function renderMyGM(main, params) {
     // Own team only, except Rosters (owner, Nov 9 2026: "default to the team who's logged in but also allow a drop down menu
     // of other league teams"): there a valid ?team= is kept, and it opens on his own team.
     const tabId = params.get('tab') ?? MYGM_DEFAULT;
-    if (!['rosters', 'depth'].includes(tabId) || // Depth Chart too (owner, Nov 11 2026): other teams read-only (renderDepth foreign)
+    if (!['rosters', 'depth', 'advanced'].includes(tabId) || // Advanced Stats' League teams too (owner, Jan 1 2027). Depth Chart too (owner, Nov 11 2026): other teams read-only (renderDepth foreign)
        !DATA.seasons.at(-1).teams.some(t => t.owner === params.get('team'))) params.set('team', acct.owner);
   }
   if (params.get('tab') === 'contracts') { const q = new URLSearchParams(params); location.replace(`#/commish?${q}`); return; } // old link: Contracts is a Test feature again
@@ -2967,9 +2981,6 @@ async function renderReportCards(body, params) {
 // trophies (hype.js trophyHistory). Players: awards they won WHILE ON THIS TEAM (breakdown.js playerAwards: the fantasy team
 // is the award's team, same as the 2K card's Awards row) and championship rings won here (rings: roster minus taxi).
 const TROPHY_ORDER = ['Championship MVP', 'League MVP', 'Player of the Year', 'Rookie of the Year', 'Steal of the Draft', 'All-Fantasy', 'All-Star', 'All-Rookie'];
-// Trophy Room sections each get their own accent color + icon chip (owner, Nov 15 2026: "they just blend"): .tr-sec.tr-{case,
-// seasons, mgr, rivs, held, pb, honors} in styles.css; the trophy case is a solid navy hero.
-const trIc = name => `<span class="tr-ic">${icon(name)}</span>`;
 async function renderTrophyRoom(body, params, { inDesk = false } = {}) {
   const cur = DATA.seasons.at(-1);
   const me = mygmTeam(params);
@@ -3029,7 +3040,6 @@ async function renderTrophyRoom(body, params, { inDesk = false } = {}) {
     return Object.entries(g).map(([label, ss]) => `<span class="tr-aw${label === 'Champion' ? ' ring' : TROPHY_ORDER.indexOf(label) < 5 ? ' indiv' : ''}">${ss.length > 1 ? `${ss.length} × ` : ''}${esc(label)} <small>${ss.map(seasonSpan).join(', ')}</small></span>`).join('');
   };
 
-  const stat = (n, label, sub = '') => `<div class="tr-stat"><b>${n}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
   const list = xs => xs.map(r => seasonSpan(r.s)).join(', ');
   // RECORDS HELD (owner, Nov 11 2026): every all-time Record Book record (all seasons, all stages) where this team is No. 1
   // today; a tie = shared (names the others). League-wide marks (a whole week's scoring) aren't a team's. Bad marks flagged.
@@ -3067,29 +3077,62 @@ async function renderTrophyRoom(body, params, { inDesk = false } = {}) {
       + `<p class="cm-rule">Your best entry on each board that keeps personal bests (single games, seasons and player performances; the bad-luck and schedule boards are left out), all seasons and stages. “Nth in the league” = where it ranks among every entry on that board. Tap a title for the board with your bests in gold.</p>`;
   };
   const pbTop = pbs.filter(b => b.x.rank === 1).length, pbTop3 = pbs.filter(b => b.x.rank <= 3).length;
+  // TROPHY ROOM REDESIGN (owner, Jan 1 2027, frontend-design skill; .trx-* at the end of styles.css): navy header = the trophy case
+  // numbers (.txx-board) + THE RAFTERS: one hanging banner per completed season, oldest left, colored by how it ended (gold title,
+  // silver runner-up, navy playoffs, faded missed) + a dashed empty banner for the season in progress. Season by season lives on
+  // the banners now (season, finish, record, seed, that season's team name). Then hx-grid: Records held, Personal records and
+  // Player honors (left); Manager awards and Rivalry trophies (right). Inner lists keep their .tr-* classes.
+  const banner = r => {
+    const k = r.champ ? 'champ' : r.runner ? 'runner' : r.playoffs ? 'po' : 'miss';
+    const word = r.champ ? 'Champion' : r.runner ? 'Runner-up' : r.place ? ordinalPlace(r.place) : r.playoffs ? 'Playoffs' : 'Missed';
+    return `<li class="trx-ban ${k}" title="${esc(`${seasonSpan(r.s)} · ${teamName(me, r.s)} · ${word} · ${rec(r.t.w, r.t.l, r.t.t)}${r.seed ? ` · No. ${r.seed} seed` : ''}`)}">
+      <span class="trx-ban-s">${seasonSpan(r.s)}</span>
+      ${r.champ ? `<span class="trx-ban-ic">${icon('trophy')}</span>` : ''}
+      <b class="trx-ban-w">${esc(word)}</b>
+      <span class="trx-ban-r">${rec(r.t.w, r.t.l, r.t.t)}${r.seed ? ` · No. ${r.seed}` : ''}</span>
+      <small class="trx-ban-t">${esc(teamName(me, r.s))}</small></li>`;
+  };
+  const curOpen = cur.status !== 'complete';
+  const stat = (k, v, sub = '') => `<div class="txx-stat"><span>${k}</span><b>${v}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+  const sec = (title, sub, html, cls = '') => `<section class="trx-sec ${cls}"><div class="hx-head"><h2>${title}</h2>${sub ? `<small>${sub}</small>` : ''}</div>${html}</section>`;
+  const heldN = held.filter(h => !h.r.bad).length, dubN = held.filter(h => h.r.bad).length;
   body.innerHTML = `
     ${pick()}
-    <div class="gm-page tr-page">
-      ${betaCard(`${trIc('trophy')}${esc(teamName(me, cur.season))} <small>${esc(name(me))}</small>`, `
-        <div class="tr-stats">
-          ${stat(titles.length, `Championship${titles.length === 1 ? '' : 's'}`, list(titles))}
-          ${stat(runners.length, 'Runner-up', list(runners))}
-          ${stat(seeds1.length, 'No. 1 seed', list(seeds1))}
-          ${stat(`${trips.length}<small>/${rows.length}</small>`, 'Playoff trips')}
-          ${stat(mgr.length, 'Manager awards')}
-          ${stat(rivals.reduce((t, x) => t + x.won.length, 0), 'Rivalry trophies')}
+    <div class="trx">
+      <section class="hx-hero trx-hero">
+        <div class="hx-hero-in">
+          <div class="hx-top"><h1 class="hx-h1">Trophy room</h1></div>
+          <p class="hx-sub">${esc(teamName(me, cur.season))}, ${esc(name(me))}. ${done.length} completed season${done.length === 1 ? '' : 's'}.</p>
+          <div class="txx-board trx-board">
+            ${stat('Titles', titles.length, list(titles))}
+            ${stat('Runner-up', runners.length, list(runners))}
+            ${stat('No. 1 seeds', seeds1.length, list(seeds1))}
+            ${stat('Playoff trips', `${trips.length}<small class="trx-of">/${rows.length}</small>`)}
+            ${stat('Manager awards', mgr.length)}
+            ${stat('Rivalry trophies', rivals.reduce((t, x) => t + x.won.length, 0))}
+          </div>
+          <div class="trx-rafters">
+            <div class="trx-rod" aria-hidden="true"></div>
+            <ol class="trx-bans" aria-label="Season by season">
+              ${rows.map(banner).join('')}
+              ${curOpen ? `<li class="trx-ban open"><span class="trx-ban-s">${seasonSpan(cur.season)}</span><b class="trx-ban-w">In progress</b><small class="trx-ban-t">${esc(teamName(me, cur.season))}</small></li>` : ''}
+            </ol>
+          </div>
+          <p class="trx-key">Seeds: regular-season win %, then points for, like the Awards banners.</p>
         </div>
-        <p class="cm-rule">Completed seasons only (${done.length}). Seeds: regular-season win %, then points for, like the Awards banner.</p>`, { sub: 'Trophy case', cls: 'tr-sec tr-case' })}
-      ${betaCard(`${trIc('calendar')}Season by season`, rows.length ? `<div class="tr-scroll"><table class="tr-table">
-          <thead><tr><th>Season</th><th>Team</th><th>Record</th><th>Seed</th><th>Finish</th></tr></thead>
-          <tbody>${[...rows].reverse().map(r => `<tr class="${r.champ ? 'champ' : ''}"><td>${seasonSpan(r.s)}</td><td>${esc(teamName(me, r.s))}</td><td>${rec(r.t.w, r.t.l, r.t.t)}</td><td>${r.seed ?? '—'}</td><td>${r.champ ? '🏆 Champion' : r.place ? ordinalPlace(r.place) : r.playoffs ? 'Playoffs' : '—'}</td></tr>`).join('')}</tbody>
-        </table></div>` : '<p class="empty">No completed seasons yet.</p>', { cls: 'tr-sec tr-seasons', sub: `${rows.length} season${rows.length === 1 ? '' : 's'}` })}
-      ${betaCard(`${trIc('medal')}Manager awards`, mgr.length ? `<ul class="tr-list">${mgr.map(a => `<li><span class="tr-aw indiv">${esc(a.label)}</span><small>${seasonSpan(a.s)}${a.pid ? ` · <a href="${card2k(a.pid)}">${esc(pnm(a.pid))}</a>` : ''}</small></li>`).join('')}</ul>` : '<p class="empty">No GM of the Year, Draft of the Year or Steal of the Draft yet.</p>', { sub: 'GM of the Year · Draft of the Year · Steal of the Draft', cls: 'tr-sec tr-mgr' })}
-      ${rivals.length ? betaCard(`${trIc('swords')}Rivalry trophies`, `<ul class="tr-riv">${rivals.map(x => `<li>${trophyPic(x.r, 'tr-img')}<div><b>${esc(x.r[2])}</b><small>vs ${esc(name(x.r[0] === me ? x.r[1] : x.r[0]))} · ${x.won.length ? `won ${x.won.map(seasonSpan).join(', ')}` : 'not won yet'}${x.holder === me ? ' · <b class="tr-hold">holds it now</b>' : x.holder ? ` · held by ${esc(name(x.holder))}` : ''}</small></div></li>`).join('')}</ul>`, { cls: 'tr-sec tr-rivs', sub: `${rivals.length} rivalr${rivals.length === 1 ? 'y' : 'ies'}` }) : ''}
-      ${betaCard(`${trIc('crown')}Records held`, heldCard(), { sub: `${held.filter(h => !h.r.bad).length} league record${held.filter(h => !h.r.bad).length === 1 ? '' : 's'}${held.some(h => h.r.bad) ? ` + ${held.filter(h => h.r.bad).length} dubious` : ''} · all-time Record Book, No. 1 today (ties shared)`, cls: 'tr-sec tr-held' })}
-      ${betaCard(`${trIc('star')}Personal records`, pbCard(), { sub: `${pbs.length} personal bests · ${pbTop} league record${pbTop === 1 ? '' : 's'} · ${pbTop3} in the top 3`, cls: 'tr-sec tr-pb' })}
-      ${betaCard(`${trIc('users')}Player honors on this team`, players.length ? `<ul class="tr-players">${players.map(p => `<li><img src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy"><div><a href="${card2k(p.pid)}"><b>${esc(pnm(p.pid))}</b></a><div class="tr-aws">${grouped(p.list)}</div></div></li>`).join('')}</ul>
-        <p class="cm-rule">Awards count for the fantasy team that had him for that award (season’s end; All-Stars at the All-Star break), the same as the Awards page and the Rosters card. Champion = on the title roster in championship week (taxi left out).</p>` : '<p class="empty">No player honors won on this team yet.</p>', { sub: `${players.length} player${players.length === 1 ? '' : 's'}`, cls: 'tr-sec tr-honors' })}
+      </section>
+      <div class="hx-grid trx-grid">
+        <div class="hx-col trx-main">
+          ${sec('Records held', `${heldN} league record${heldN === 1 ? '' : 's'}${dubN ? ` + ${dubN} dubious` : ''}. No. 1 in the all-time Record Book today`, heldCard(), 'trx-held')}
+          ${sec('Personal records', `${pbs.length} personal bests · ${pbTop} league record${pbTop === 1 ? '' : 's'} · ${pbTop3} in the top 3`, pbCard(), 'trx-pb')}
+          ${sec('Player honors on this team', `${players.length} player${players.length === 1 ? '' : 's'}`, players.length ? `<ul class="tr-players">${players.map(p => `<li><img src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy"><div><a href="${card2k(p.pid)}"><b>${esc(pnm(p.pid))}</b></a><div class="tr-aws">${grouped(p.list)}</div></div></li>`).join('')}</ul>
+            <p class="cm-rule">Awards count for the fantasy team that had him for that award (season’s end; All-Stars at the All-Star break), the same as the Awards page and the Rosters card. Champion = on the title roster in championship week (taxi left out).</p>` : '<p class="empty">No player honors won on this team yet.</p>', 'trx-honors')}
+        </div>
+        <aside class="hx-col trx-aside">
+          ${sec('Manager awards', 'GM of the Year, Draft of the Year, Steal of the Draft', mgr.length ? `<ul class="trx-mgr">${mgr.map(a => `<li><span class="trx-medal">${icon('medal')}</span><div><b>${esc(a.label)}</b><small>${seasonSpan(a.s)}${a.pid ? ` · <a href="${card2k(a.pid)}">${esc(pnm(a.pid))}</a>` : ''}</small></div></li>`).join('')}</ul>` : '<p class="empty">None yet. Win GM of the Year, Draft of the Year or Steal of the Draft to hang one here.</p>', 'trx-mgrsec')}
+          ${rivals.length ? sec('Rivalry trophies', `${rivals.length} rivalr${rivals.length === 1 ? 'y' : 'ies'}`, `<ul class="tr-riv">${rivals.map(x => `<li class="${x.holder === me ? 'held' : ''}">${trophyPic(x.r, 'tr-img')}<div><b>${esc(x.r[2])}</b><small>vs ${esc(name(x.r[0] === me ? x.r[1] : x.r[0]))} · ${x.won.length ? `won ${x.won.map(seasonSpan).join(', ')}` : 'not won yet'}${x.holder === me ? ' · <b class="tr-hold">holds it now</b>' : x.holder ? ` · held by ${esc(name(x.holder))}` : ''}</small></div></li>`).join('')}</ul>`, 'trx-rivs') : ''}
+        </aside>
+      </div>
     </div>`;
   bindTeamPick(body);
 }
@@ -5127,7 +5170,7 @@ async function renderBreakdown(body, params) {
     const tabs = (items, cur, attr) => `<div class="st-tabs inj-mode bk-yrtabs" role="tablist">${items.map(([id, label]) => `<button type="button" role="tab" data-${attr}="${id}" class="${cur === id ? 'on' : ''}" aria-selected="${cur === id}">${label}</button>`).join('')}</div>`;
     // SEASON CHART (owner, Dec 4 2026, rest-of-Rosters idea 3): one column per season (oldest left), height = FP/G that season,
     // split side by side by the fantasy teams that had him (share of his games, Front Office stints; grey = not on a roster).
-    // The full table moves into a fold under it (BK.yrOpen keeps it open across players).
+    // The full table sits in a fold under it, OPEN by default (owner, Jan 1 2027); hiding it is remembered in gm-bk-yrtable (synced).
     const chart = (() => {
       BK_STINTS ??= frontOffice(DATA).stints;
       const stints = BK_STINTS.filter(st => st.pid === p.pid);
@@ -5157,7 +5200,8 @@ async function renderBreakdown(body, params) {
       </div>
       <div class="bk-ych-key">${owners.map(o => `<span><i style="background:${colorOf(o)}"></i>${esc(teamName(o, cur.season))}</span>`).join('')}${cols.some(c => c.segs.some(x => !x.o)) ? `<span><i style="background:${colorOf('')}"></i>Not on a roster</span>` : ''}<small>FP/G per season · colors = fantasy team that had him (share of his games)</small></div>`;
     })();
-    box.innerHTML = `${chart}<details class="bk-yrfold"${BK.yrOpen || !chart ? ' open' : ''}><summary>${BK.yrOpen ? 'Hide' : 'Show'} the full table <small>(per game, totals, shooting, locks)</small></summary>${tabs(YR_MODES, mode, 'yrmode')}${tabs(YR_VIEWS, view, 'yrview')}
+    BK.yrOpen = gmLoad('gm-bk-yrtable', true);
+    box.innerHTML = `${chart}<details class="bk-yrfold"${BK.yrOpen || !chart ? ' open' : ''}><summary>${BK.yrOpen || !chart ? 'Hide' : 'Show'} the full table <small>(per game, totals, shooting, locks)</small></summary>${tabs(YR_MODES, mode, 'yrmode')}${tabs(YR_VIEWS, view, 'yrview')}
       ${rows.length ? `<div class="bk-scroll"><table class="bk-table bk-plain bk-yrs"><thead>${head}</thead><tbody>${rows.map(r => line(r)).join('')}${line(career, true)}</tbody></table></div>
       <p class="bk-foot">${mode === 'nba'
     ? `Seasons since the league started (${DATA.seasons[0].season}); Career = all of them. Each season’s fantasy points use that season’s league scoring. Locked = his starters’ points that counted for any team (same as the Player Index; finished weeks)${mineCol ? `; For team = the ones for ${esc(teamName(me, cur.season))}` : ''}.`
@@ -5165,6 +5209,7 @@ async function renderBreakdown(body, params) {
     : '<p class="empty">No NBA games in these seasons.</p>'}</details>`;
     $('.bk-yrfold', box)?.addEventListener('toggle', e => {
       BK.yrOpen = e.target.open;
+      gmSave('gm-bk-yrtable', BK.yrOpen);
       const sm = $('.bk-yrfold > summary', box);
       if (sm) sm.firstChild.textContent = `${BK.yrOpen ? 'Hide' : 'Show'} the full table `;
     });
@@ -5229,8 +5274,8 @@ async function renderBreakdown(body, params) {
     const slp = gmLoad('gm-bk-slpc', true);
     const sc = (k, v, txt) => (slp ? slpChip(k, v, txt) : txt);
     const row = g => (g.dnp
-      ? `<tr class="bk-dnp"><td class="bk-nm">${esc(shortMd(g.date))}</td><td>${g.away ? '@' : 'vs'} ${esc(g.opp)}</td><td colspan="13">Did not play</td></tr>`
-      : `<tr${tint(g)}><td class="bk-nm">${esc(shortMd(g.date))}</td><td>${g.away ? '@' : 'vs'} ${esc(g.opp)}</td><td class="bk-gs">${g.gs === 1 ? '✓' : g.gs === 0 ? '' : '—'}</td><td>${sc('min', g.line.min, Math.round(g.line.min))}</td><td>${sc('pts', g.line.pts, g.line.pts)}</td><td>${sc('reb', g.line.reb, g.line.reb)}</td><td>${sc('ast', g.line.ast, g.line.ast)}</td><td>${sc('stl', g.line.stl, g.line.stl)}</td><td>${sc('blk', g.line.blk, g.line.blk)}</td><td>${sc('to', g.line.to, g.line.to)}</td><td>${bkMa(g.line.fgm, g.line.fga)}</td><td>${bkMa(g.line.tpm, g.line.tpa)}</td><td>${bkMa(g.line.ftm, g.line.fta)}</td><td>${sc('pm', g.line.pm, `${g.line.pm > 0 ? '+' : ''}${g.line.pm}`)}</td><td class="srt">${locks[g.date] ? `<span class="bk-lockic">${icon('lock')}</span>` : ''}${sc('fp', g.line.fp, num(g.line.fp))}</td></tr>`);
+      ? `<tr class="bk-dnp"><td class="bk-nm">${esc(shortMd(g.date))}</td><td class="srt">—</td><td>${g.away ? '@' : 'vs'} ${esc(g.opp)}</td><td colspan="12">Did not play</td></tr>`
+      : `<tr${tint(g)}><td class="bk-nm">${esc(shortMd(g.date))}</td><td class="srt">${locks[g.date] ? `<span class="bk-lockic">${icon('lock')}</span>` : ''}${sc('fp', g.line.fp, num(g.line.fp))}</td><td>${g.away ? '@' : 'vs'} ${esc(g.opp)}</td><td class="bk-gs">${g.gs === 1 ? '✓' : g.gs === 0 ? '' : '—'}</td><td>${sc('min', g.line.min, Math.round(g.line.min))}</td><td>${sc('pts', g.line.pts, g.line.pts)}</td><td>${sc('reb', g.line.reb, g.line.reb)}</td><td>${sc('ast', g.line.ast, g.line.ast)}</td><td>${sc('stl', g.line.stl, g.line.stl)}</td><td>${sc('blk', g.line.blk, g.line.blk)}</td><td>${sc('to', g.line.to, g.line.to)}</td><td>${bkMa(g.line.fgm, g.line.fga)}</td><td>${bkMa(g.line.tpm, g.line.tpa)}</td><td>${bkMa(g.line.ftm, g.line.fta)}</td><td>${sc('pm', g.line.pm, `${g.line.pm > 0 ? '+' : ''}${g.line.pm}`)}</td></tr>`);
     // Grouped by fantasy week (owner, Nov 2 2026): a vertical "WK N" cell on the far left spans each week's games
     // (rowspan, sticky with the date column); tooltip = the week's dates (his games that week in the log).
     const weekRows = list => {
@@ -5276,7 +5321,7 @@ async function renderBreakdown(body, params) {
         <p class="bk-gc-key"><span><i class="lock"></i>Locked game</span><span><i class="lgs"></i>League game start</span><span><i class="other"></i>Other game</span><span><i class="avg"></i>His FP/G</span></p></div>`;
     })();
     box.innerHTML = `${chart}<p class="bk-logsum">${playedGames.length} game${playedGames.length === 1 ? '' : 's'} played${games.length > playedGames.length ? `, ${games.length - playedGames.length} missed` : ''}${best ? ` · best: <b>${num(best.line.fp)} FP</b> ${best.away ? '@' : 'vs'} ${esc(best.opp)} on ${esc(shortMd(best.date))}` : ''}</p>
-      <div class="bk-scroll"><table class="bk-table bk-plain bk-wklog"><thead><tr><th class="bk-wkh" aria-label="Week"></th><th class="bk-nm">Date</th><th>Opp</th><th title="Started the game (NBA)">GS</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Stl</th><th>Blk</th><th>TO</th><th>FG</th><th>3P</th><th>FT</th><th>+/-</th><th class="srt">FP</th></tr></thead><tbody>${weekRows(shown)}</tbody></table></div>
+      <div class="bk-scroll"><table class="bk-table bk-plain bk-wklog"><thead><tr><th class="bk-wkh" aria-label="Week"></th><th class="bk-nm">Date</th><th class="srt">FP</th><th>Opp</th><th title="Started the game (NBA)">GS</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Stl</th><th>Blk</th><th>TO</th><th>FG</th><th>3P</th><th>FT</th><th>+/-</th></tr></thead><tbody>${weekRows(shown)}</tbody></table></div>
       ${games.length > 10 ? `<button type="button" class="bk-more">${BK.logAll ? 'Show the last 10' : `Show all ${games.length} games`}</button>` : ''}
       ${Object.keys(locks).length || Object.keys(starts).length ? `<p class="bk-logkey"><span><i class="bk-key bk-key-lock"></i>${icon('lock')} Locked: the game his fantasy week counted</span><span><i class="bk-key bk-key-lgs"></i>League game start that wasn't his lock</span></p>` : ''}
       <div class="bk-slprow"><label class="bk-slptog"><input type="checkbox" data-slpc${slp ? ' checked' : ''}> Sleeper colors</label>${slp ? `<details class="bk-slphow"><summary><span class="bk-sc sg">good</span> <span class="bk-sc sy">average</span> <span class="bk-sc sr">poor</span> Sleeper's cutoffs</summary><p>Same cutoffs as the Sleeper app's game log (every position alike): ${SLP_CUTS_TXT}. Shooting and GS aren't colored in Sleeper either.</p></details>` : ''}</div>`;
@@ -6649,8 +6694,14 @@ async function inboxMessages(me, withBack, deskHash) {
         ${field('ESPN status', esc(s.e ?? ''))}${field('Out for the season', s.o ? 'Yes' : '')}${field('Est. return', s.o ? 'Out for the season' : s.r ? esc(shortMd(s.r)) : '')}
         ${field('Injured since', s.d ? esc(shortMd(String(s.d).slice(0, 10))) : '')}</dl>
         ${s.c ? `<blockquote class="ib-quote"><cite>ESPN report</cite>${esc(s.c)}</blockquote>` : ''}`;
+      // RETURN UPDATES (owner, Jan 1 2027; the opt-in "Return updates only" subscription): ret = a step back toward playing:
+      // IR -> Out / day-to-day, or Out / day-to-day / IR -> healthy. Sleeper's status first, ESPN's when Sleeper has none.
+      const grp = x => (!x || /^active$/i.test(x) ? 'H' : /^(ir|inj|injured reserve)/i.test(x) ? 'IR' : /^out/i.test(x) ? 'OUT' : /^(dtd|gtd|day|questionable|doubtful|probable)/i.test(x) ? 'DTD' : 'X');
+      const wasSt = ev.k === 'off' ? (s.s ?? s.e) : ev.k === 'upd' ? ((ch.s ? ch.s[1] : s.s) ?? (ch.e ? ch.e[1] : s.e)) : null;
+      const before = grp(wasSt), after = ev.k === 'off' ? 'H' : grp(s.s ?? s.e);
+      const ret = ev.k !== 'new' && ((before === 'IR' && (after === 'OUT' || after === 'DTD')) || (['IR', 'OUT', 'DTD'].includes(before) && after === 'H'));
       add({
-        id, from: 'doc', type: ev.k === 'new' ? 'doc-new' : 'doc-upd', at: isLive ? Date.now() : Date.parse(ev.at), live: isLive, pids: [ev.pid], subject,
+        id, from: 'doc', type: ev.k === 'new' ? 'doc-new' : 'doc-upd', ret, at: isLive ? Date.now() : Date.parse(ev.at), live: isLive, pids: [ev.pid], subject,
         preview: ibStrip(lines.join(' · ')) + (s.c ? ` · ${s.c}` : ''),
         body: `<p>${ev.k === 'off' ? `Good news on ${esc(nm)}.` : ev.k === 'new' ? `${esc(nm)} has a new injury designation.` : `There’s an update on ${esc(nm)}.`}${isLive ? ' Spotted since last night’s check.' : ''}</p>
           ${pRow({ esc }, { photo: photo(ev.pid), name: nm, meta: meta(ev.pid), right: pill(ev.k === 'off' ? 'Active' : status, ev.k !== 'off' && (injBad(status) || s.o)), href: cardHref(me, ev.pid) })}
@@ -6766,11 +6817,36 @@ async function inboxMessages(me, withBack, deskHash) {
       });
       if (r.state === 'final' && (r.payer || r.tied)) {
         const who = r.tied ? r.tied.map(o => name(o)).join(' & ') : name(r.payer);
+        // BET DAY (owner, Jan 1 2027): the day with the most NBA games from the Monday after this week through that Sunday = the day
+        // the parlay is placed. Ties go to the earlier day. From the season's NBA schedule (one count per game_id).
+        const betDay = (() => {
+          const end = weekDates[r.w]?.to;
+          if (!end) return null;
+          const d = new Date(`${end}T12:00:00Z`);
+          do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() !== 1);
+          const from = d.toISOString().slice(0, 10);
+          d.setUTCDate(d.getUTCDate() + 6);
+          const to = d.toISOString().slice(0, 10);
+          const per = {}, seenG = new Set();
+          for (const g of schedule ?? []) {
+            if (!g?.date || g.date < from || g.date > to) continue;
+            const k = g.game_id ?? `${g.date}|${g.home ?? ''}|${g.away ?? ''}`;
+            if (seenG.has(k)) continue;
+            seenG.add(k);
+            per[g.date] = (per[g.date] ?? 0) + 1;
+          }
+          const best = Object.entries(per).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0];
+          return best ? { date: best[0], n: best[1], from, to } : { from, to };
+        })();
+        const betLine = !betDay ? '' : betDay.date
+          ? `<p class="ib-yours">The bet will be placed on <b>${esc(dayLong(betDay.date))}</b>: ${betDay.n} NBA games that day, the most of any day from ${esc(shortMd(betDay.from))} to ${esc(shortMd(betDay.to))}.</p>`
+          : `<p>No NBA games from ${esc(shortMd(betDay.from))} to ${esc(shortMd(betDay.to))}, so the bet goes in once games are back.</p>`;
         add({
           id: `wager|${season}|${r.w}|paid`, from: 'office', type: 'office-wager', at: Math.min(weekEnd(r.w), Date.now()),
           subject: r.tied ? `Wager Week ${r.w}: a tie for the low score` : `Wager Week ${r.w}: ${who} pays`,
           body: `<p>${r.tied ? `${esc(who)} tied for the lowest score (${num(r.score)}). The commish decides who pays.` : `${r.payer === me ? 'That’s you: ' : ''}${esc(teamName(r.payer, season))} (${esc(name(r.payer))}) had ${r.payer === r.lowest ? 'the lowest score' : `the lowest score of anyone under the cap (${esc(name(r.lowest))} had ${num(r.lowScore)} but already paid ${WAGER.cap} times)`}: ${num(r.score)}. $${WAGER.stake} goes into the parlay.`}</p>
-            ${r.payer ? pRow({ esc }, { photo: mgrPic(r.payer), name: teamName(r.payer, season), meta: `${name(r.payer)} · paid ${t.paid[r.payer]} of ${WAGER.cap}`, right: `<b class="ib-v">${num(r.score)}</b>` }) : ''}`,
+            ${r.payer ? pRow({ esc }, { photo: mgrPic(r.payer), name: teamName(r.payer, season), meta: `${name(r.payer)} · paid ${t.paid[r.payer]} of ${WAGER.cap}`, right: `<b class="ib-v">${num(r.score)}</b>` }) : ''}
+            ${betLine}`,
         });
       }
       if (r.bet) {
@@ -6802,7 +6878,7 @@ async function inboxMessages(me, withBack, deskHash) {
       add({
         id: `clock|${season}|${w}|${date}`, from: 'coach', type: 'coach-lock', at: Date.parse(day.at) || morning(date), pids: calls.map(c => c[0]).slice(0, 1),
         subject: `${dayName(date)} lock calls: ${calls.map(c => `${ibLast(c[1])} ${num(c[2])}`).join(', ')}`,
-        body: `<p>Morning. Here’s what I’d lock today (${esc(dayLong(date))}, week ${w}): each of these already holds a score his remaining games probably won’t beat.</p>
+        body: `<p>Morning. Here’s what I’d lock today (${esc(dayLong(date))}, week ${w}): each of these already holds a score his remaining games probably won’t beat. ${ASS_COACH}</p>
           ${calls.map(c => pRow({ esc }, { photo: photo(c[0]), name: c[1], meta: meta(c[0]), href: cardHref(me, c[0]), right: `<b class="ib-v">${num(c[2])}</b>`, lines: [`Lock his ${dayName(c[3] ?? date)} score of ${num(c[2])}`, verdict(c)] })).join('')}
           ${t ? `<p class="ib-odds">Where your week stood that morning: <b>${Math.round(t[0] * 100)}%</b> to win, <b>${Math.round(t[1] * 100)}%</b> to beat the median (projected median ${num(Math.round(t[2]))}), expected final ${num(Math.round(t[3]))}–${num(Math.round(t[4]))}.</p>` : ''}
           ${link(withBack(`${mygmBase()}?tab=coach`), 'Open the Assistant Coach')}`,
@@ -6837,7 +6913,7 @@ async function inboxMessages(me, withBack, deskHash) {
           add({
             id: `lockp|${season}|${lockWeek}|${pid}|${last.date}`, from: 'coach', type: 'coach-lock', at: Date.now(), live: true, pids: [pid],
             subject: `Lock ${pname(pid)}? ${num(last.p)} on ${dayName(last.date)}, ${num(Math.round((last.p - pj) * 10) / 10)} over projection`,
-            body: `<p>${esc(pname(pid))} just finished with ${num(last.p)} (${esc(dayName(last.date))}${last.opp ? ` vs ${esc(last.opp)}` : ''}), ${Math.round((last.p / pj - 1) * 100)}% over the ${num(pj)} he was projected for. He has ${left.length} game${left.length === 1 ? '' : 's'} left this week (next ${esc(dayName(left[0].date))}).</p>
+            body: `<p>${esc(pname(pid))} just finished with ${num(last.p)} (${esc(dayName(last.date))}${last.opp ? ` vs ${esc(last.opp)}` : ''}), ${Math.round((last.p / pj - 1) * 100)}% over the ${num(pj)} he was projected for. He has ${left.length} game${left.length === 1 ? '' : 's'} left this week (next ${esc(dayName(left[0].date))}). ${ASS_COACH}</p>
               ${pRow({ esc }, { photo: photo(pid), name: pname(pid), meta: meta(pid), href: cardHref(me, pid), right: `<b class="ib-v">${num(last.p)}</b>` })}
               <p>Worth a lock in Sleeper before his next tip. I’ll stop bringing it up once Sleeper shows him locked.</p>
               <p class="ib-cta"><a href="https://sleeper.com/leagues/${esc(cur.leagueId)}" target="_blank" rel="noopener">Open Sleeper ↗</a></p>`,
@@ -6933,18 +7009,33 @@ function renderNotes(box, me) {
         <div class="desk-note-acts"><button type="button" class="desk-nbtn on" data-nsave>Save</button><button type="button" class="desk-nbtn" data-ncancel>Cancel</button></div></li>`
     : `<li class="desk-note${x.pin ? ' pinned' : ''}${x.done ? ' done' : ''}" data-note="${esc(x.id)}">
         <label class="desk-ncheck" title="${x.done ? 'Not done' : 'Done'}"><input type="checkbox" data-ndone aria-label="Done"${x.done ? ' checked' : ''}></label>
-        <div class="desk-ntext"><p>${noteText(x.t)}</p><small>${x.pin ? '📌 Pinned · ' : ''}${esc(noteWhen(x.c))}${x.u ? ` · edited ${esc(noteWhen(x.u))}` : ''}</small></div>
+        <div class="desk-ntext"><p>${noteText(x.t)}</p><small>${esc(noteWhen(x.c))}${x.u ? ` · edited ${esc(noteWhen(x.u))}` : ''}</small></div>
         <div class="desk-note-acts">${x.done ? '' : `<button type="button" class="desk-nbtn${x.pin ? ' on' : ''}" data-npin aria-pressed="${Boolean(x.pin)}">${x.pin ? 'Unpin' : 'Pin'}</button><button type="button" class="desk-nbtn" data-nedit>Edit</button>`}<button type="button" class="desk-nbtn del" data-ndel aria-label="Delete note">×</button></div></li>`);
   const draw = () => {
     const n = notesNow();
     const open = n.filter(x => !x.done).sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.c - a.c);
     const doneN = n.filter(x => x.done).sort((a, b) => (b.dn ?? b.c) - (a.dn ?? a.c));
-    box.innerHTML = betaCard('Notes', `<form class="desk-nadd"><textarea class="desk-note-in" name="t" maxlength="${NOTE_MAX}" rows="3" placeholder="Jot something down: a trade idea, a waiver target, who to watch…" aria-label="New note">${esc(DESK_OPEN.draft ?? '')}</textarea>
-        <button type="submit" class="desk-nbtn on">Add note</button></form>
-      ${open.length ? `<ul class="desk-notes">${open.map(noteHtml).join('')}</ul>` : '<p class="desk-clear">No notes yet.</p>'}
-      ${doneN.length ? `<details class="desk-ndone"${DESK_OPEN.ndone ? ' open' : ''}><summary>Done <small>${doneN.length}</small></summary><ul class="desk-notes">${doneN.map(noteHtml).join('')}</ul>
+    // NOTES REDESIGN (owner, Jan 1 2027, frontend-design skill; .ntx-* at the end of styles.css): navy header with the counts and the
+    // composer (a white ruled card + gold Add note), then the notes as ruled index cards in a grid: Pinned first (gold pin strip),
+    // then the rest newest first; Done stays a fold with a compact list. Classes, data-* hooks and saving are unchanged.
+    const pinned = open.filter(x => x.pin), rest = open.filter(x => !x.pin);
+    const st = (k, v) => `<div class="txx-stat"><span>${k}</span><b>${v}</b></div>`;
+    const grid = (title, list) => (list.length ? `<section class="ntx-grp"><div class="hx-head"><h2>${title}</h2><small>${list.length}</small></div><ul class="desk-notes ntx-cards">${list.map(noteHtml).join('')}</ul></section>` : '');
+    box.innerHTML = `<div class="ntx" id="desk-notes">
+      <section class="hx-hero ntx-hero">
+        <div class="hx-hero-in">
+          <div class="hx-top"><h1 class="hx-h1">Notes</h1></div>
+          <p class="hx-sub">${esc(teamName(me, DATA.seasons.at(-1).season))}. Only you see these; signed in with Google, they follow you to your other devices.</p>
+          <div class="txx-board ntx-board">${st('Open', open.length)}${st('Pinned', pinned.length)}${st('Done', doneN.length)}</div>
+          <form class="desk-nadd ntx-add"><textarea class="desk-note-in" name="t" maxlength="${NOTE_MAX}" rows="3" placeholder="Jot something down: a trade idea, a waiver target, who to watch…" aria-label="New note">${esc(DESK_OPEN.draft ?? '')}</textarea>
+            <div class="ntx-addbar"><small>Ctrl or ⌘ + Enter to add</small><button type="submit" class="desk-nbtn on">Add note</button></div></form>
+        </div>
+      </section>
+      ${grid('Pinned', pinned)}
+      ${rest.length || !pinned.length ? grid(pinned.length ? 'Notes' : 'Your notes', rest) || '<p class="ntx-empty">No notes yet. Write one above: it’s saved the moment you add it.</p>' : ''}
+      ${doneN.length ? `<details class="desk-ndone ntx-done"${DESK_OPEN.ndone ? ' open' : ''}><summary>Done <small>${doneN.length}</small></summary><ul class="desk-notes">${doneN.map(noteHtml).join('')}</ul>
         <button type="button" class="desk-all" data-nclear>Delete all ${doneN.length} done</button></details>` : ''}
-      <p class="desk-fine">Only you see these. Signed in with Google, they follow you to your other devices.</p>`, { sub: `${esc(teamName(me, DATA.seasons.at(-1).season))} · ${open.length} note${open.length === 1 ? '' : 's'}${doneN.length ? ` · ${doneN.length} done` : ''}`, cls: 'desk-sec desk-notecard', id: 'desk-notes' });
+    </div>`;
   };
   const noteEdit = (id, fn) => { notesSave(notesNow().map(x => (x.id === id ? fn({ ...x }) : x)).filter(Boolean)); draw(); };
   const addNote = form => {
@@ -7051,7 +7142,7 @@ async function renderInjuries(body, params, me) {
     const e = p.espn;
     const what = [p.injuryPart || [e?.side, e?.type].filter(Boolean).join(' '), p.injuryNote || e?.detail].filter(Boolean).join(' · ') || 'No details yet';
     const since = e?.since ? `hurt ${shortMd(e.since)}` : '';
-    return `<a class="inj-row" href="${card}" title="Open his player card">
+    return `<a class="inj-row ${injBad(p.injury) || e?.ofs ? 's-bad' : 's-dtd'}" href="${card}" title="Open his player card">
       <img class="inj-photo" src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
       <span class="inj-main"><b>${esc(p.name)}${p.owner === me ? ' <i class="inj-yours">Yours</i>' : ''}</b><small>${esc([p.pos.join('/'), p.team].join(' · '))} · ${p.owner ? `${esc(teamName(p.owner, cur.season))}${p.slot ? ` (${esc(SLOT_WORD[p.slot] ?? p.slot)})` : ''}` : 'Free agent'}</small>
         <small class="inj-what">${esc(what)}${since ? ` · ${esc(since)}` : ''}${p.news ? ` · news ${esc(shortMd(new Date(p.news).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' })))}` : ''}</small>
@@ -7142,15 +7233,13 @@ async function renderInjuries(body, params, me) {
     const weekTag = p => {
       if (!inSeason || !d) return '';
       const c = callOf(p);
-      const txt = !c ? `Should play week ${teamWeek}` : c.kind === 'out' ? `Out all week ${teamWeek}` : `May miss part of week ${teamWeek}`;
+      const txt = !c ? 'Should play' : c.kind === 'out' ? 'Out all week' : 'May miss part'; // week number is in the header (redesign)
       return `<small class="inj-wk ${!c ? 'ok' : c.kind}">${esc(txt)}</small>${c?.why ? `<small class="inj-why">${esc(c.why)}</small>` : ''}`;
     };
     const withWeek = p => row(p).replace(' <i class="inj-yours">Yours</i>', '').replace('<span class="inj-side">', `<span class="inj-side">${weekTag(p)}`);
     const active = list.filter(p => p.slot !== 'TX'), taxi = list.filter(p => p.slot === 'TX');
-    const out = active.filter(p => callOf(p)?.kind === 'out').length, part = active.filter(p => callOf(p)?.kind === 'part').length;
     const grp = (label, l) => (l.length ? `<div class="inj-wkgroup"><span class="bk-bar-label">${label} <small>${l.length}</small></span>${sorted(l).map(withWeek).join('')}</div>` : '');
-    return `<p class="inj-sum">${inSeason && d ? `Week ${teamWeek} (${esc(shortMd(d.from))}–${esc(shortMd(d.to))}): <b>${out}</b> out all week · <b>${part}</b> may miss part${taxi.length ? ` · taxi left out of the count` : ''}.` : `${list.length} on the report.`}</p>
-      ${grp('Active roster (starters, bench, IR)', active)}${grp('Taxi squad', taxi)}`;
+    return `${grp('Active roster (starters, bench, IR)', active)}${grp('Taxi squad', taxi)}`;
   };
 
   // ---- Recent changes (owner, Nov 2 2026): who joined the report, whose injury changed (status, out for season,
@@ -7183,7 +7272,7 @@ async function renderInjuries(body, params, me) {
     const pos = p?.pos?.join('/') ?? '';
     const owner = p?.owner ?? null;
     const team = p?.team ?? st.t;
-    return `<a class="inj-row inj-ev" href="${cardLink({ pid: ev.pid, team })}" title="Open his player card">
+    return `<a class="inj-row inj-ev ${ev.k === 'off' && !now ? 's-ok' : injBad(now?.injury ?? statusOf(st)) || st.o ? 's-bad' : 's-dtd'}" href="${cardLink({ pid: ev.pid, team })}" title="Open his player card">
       <img class="inj-photo" src="${playerPhoto(DATA, ev.pid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
       <span class="inj-main"><b>${esc(p?.name ?? st.nm)} <i class="inj-k k-${ev.k}">${ev.k === 'new' ? 'New' : ev.k === 'off' ? 'Back' : 'Update'}</i>${owner === me ? ' <i class="inj-yours">Yours</i>' : ''}</b>
         <small>${esc([pos, team].filter(Boolean).join(' · '))} · ${owner ? `${esc(teamName(owner, cur.season))}${p.slot ? ` (${esc(SLOT_WORD[p.slot] ?? p.slot)})` : ''}` : 'Free agent'}</small>
@@ -7229,10 +7318,44 @@ async function renderInjuries(body, params, me) {
       ${list.length > shown.length ? `<button type="button" class="inj-rmore" data-rmore>Show all ${list.length}</button>` : ''}
       <p class="inj-src">The nightly update saves the injury report (Sleeper status + ESPN estimates and notes) and logs what changed since the run before, so a change shows under the check that first saw it (it happened between checks). “Since the last check” compares the live feeds with that newest snapshot. Tracking since ${esc(ctTime(injLog.since))}; changes kept ${INJ_LOG_DAYS} days.</p>`;
   };
-  const recentCard = (mode, s) => betaCard('Recent changes', recentHtml(mode, s), {
-    id: 'inj-recent', cls: 'inj-list inj-recent',
-    sub: mode === 'all' ? 'Whole league' : mode === 'team' ? 'Your team' : 'Your subscriptions',
-  });
+  const recentCard = (mode, s) => `<section id="inj-recent" class="ijx-side inj-recent">
+      <div class="hx-head"><h2>Recent changes</h2><small>${mode === 'all' ? 'Whole league' : mode === 'team' ? 'Your team' : 'Your subscriptions'}</small></div>
+      ${recentHtml(mode, s)}</section>`;
+
+  // RETURN BOARD (owner, Jan 1 2027, Injury Report redesign): your injured players sorted into return windows along one recovery
+  // bar (green = back any day ... red = long term), by ESPN's estimated return: Any day (day-to-day with no date, or due within a
+  // day), This week (by the end of this fantasy week), Next week, 2-4 weeks, 1-2 months, Longer (incl. out for the season).
+  // Out / IR with no estimate go in a last "No timeline" column. Photos overlap in a pile; names listed under it.
+  const daysTo = iso => Math.max(0, Math.round((Date.parse(`${iso}T12:00:00`) - Date.parse(`${today}T12:00:00`)) / 864e5));
+  const returnBoard = list => {
+    if (!list.length) return '';
+    const d = weekDates[teamWeek];
+    const wkLeft = d && d.to >= today ? daysTo(d.to) : 6;
+    const B = [['any', 'Any day'], ['wk', wkLeft <= 1 ? 'By Sunday' : 'This week'], ['next', 'Next week'], ['mo', '2–4 weeks'], ['two', '1–2 months'], ['long', 'Longer'], ['none', 'No timeline']];
+    const at = {};
+    for (const p of list) {
+      const e = p.espn;
+      const days = e?.ofs ? Infinity : e?.ret ? daysTo(e.ret) : !injBad(p.injury) ? 0 : null;
+      const k = days == null ? 'none' : days <= 1 ? 'any' : days <= wkLeft ? 'wk' : days <= wkLeft + 7 ? 'next' : days <= 30 ? 'mo' : days <= 60 ? 'two' : 'long';
+      (at[k] ??= []).push({ p, days });
+    }
+    const cols = B.filter(([k]) => k !== 'none' || at.none);
+    const last = p => p.name.split(' ').slice(1).join(' ') || p.name;
+    const tone = p => (p.espn?.ofs ? 'ofs' : injBad(p.injury) ? 'bad' : 'dtd');
+    return `<div class="ijx-rb">
+      <div class="ijx-rb-h"><b>Return board</b><small>When your injured players are due back, by ESPN’s estimates${d ? ` (week ${teamWeek} ends ${esc(shortMd(d.to))})` : ''}.</small></div>
+      <div class="ijx-rb-cols" style="--n:${cols.length}">
+        ${cols.map(([k, label]) => {
+          const l = (at[k] ?? []).sort((a, b) => (a.days ?? 1e9) - (b.days ?? 1e9) || a.p.name.localeCompare(b.p.name));
+          return `<div class="ijx-rb-col k-${k}${l.length ? '' : ' empty'}">
+            <div class="ijx-rb-seg"><span>${label}</span><b>${l.length}</b></div>
+            ${l.length ? `<div class="ijx-rb-pile">${l.map(({ p }) => `<a class="ijx-rb-av ${tone(p)}${p.slot === 'TX' ? ' tx' : ''}" href="${cardLink(p)}" data-keep-scroll title="${esc(`${p.name} · ${p.injury}${p.est ? ` · ${p.est.text}` : ''}${p.slot === 'TX' ? ' · taxi' : ''}`)}"><img src="${playerPhoto(DATA, p.pid)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.visibility='hidden'"></a>`).join('')}</div>
+              <p class="ijx-rb-names">${l.map(({ p }) => `<a href="${cardLink(p)}" data-keep-scroll class="${tone(p)}">${esc(last(p))}</a>`).join('')}</p>` : '<p class="ijx-rb-names">—</p>'}
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  };
 
   const draw = () => {
     const s = subs();
@@ -7246,21 +7369,58 @@ async function renderInjuries(body, params, me) {
       ...nba.map(t => section(t, nbaTeamName(t), t, teamLogo(t), players.filter(p => p.team === t), t)),
     ];
     const chip = (key, label, n, on) => `<button type="button" class="inj-sub${on ? ' on' : ''}" data-sub="${key}" aria-pressed="${on}">${on ? '✓ ' : '+ '}${esc(label)}${n ? ` <small>${n}</small>` : ''}</button>`;
-    $('#inj-body', body).innerHTML = `
-      ${betaCard('Injury Report', `
-        <p class="inj-sum"><b>${players.length}</b> players on the injury report: ${esc(count(players))} · <b>${players.filter(p => p.espn?.ofs).length}</b> out for the season · <b>${players.filter(p => p.owner).length}</b> on fantasy rosters here.</p>
-        <p class="inj-src">Status from Sleeper; return estimates, “out for season” and news notes from ESPN’s injury report${Object.keys(espn).length ? '' : ' (not available right now)'}. Estimates are teams’ and reporters’ timelines, so they move.</p>${fpNote('game')}
-        <div class="st-tabs inj-mode" role="tablist">${MODES.map(([id, label]) => `<button type="button" role="tab" data-mode="${id}" class="${mode === id ? 'on' : ''}">${label}</button>`).join('')}</div>
-        <details class="inj-subs"${s.f.length + s.n.length ? '' : ' open'}><summary>Subscriptions <small>${s.f.length + s.n.length} teams</small></summary>
-          <div class="inj-subgroup"><span class="bk-bar-label">Fantasy teams</span><div>${teams.map(o => chip(`f:${o}`, teamName(o, cur.season), players.filter(p => p.owner === o).length, s.f.includes(o))).join('')}</div></div>
-          <div class="inj-subgroup"><span class="bk-bar-label">NBA teams</span><div>${[...NBA_TEAM_CODES].sort((a, b) => nbaTeamName(a).localeCompare(nbaTeamName(b))).map(t => chip(`n:${t}`, nbaTeamName(t), players.filter(p => p.team === t).length, s.n.includes(t))).join('')}</div></div>
-        </details>`, { cls: 'inj-card', sub: 'Sleeper, live' })}
-      ${recentCard(mode, s)}
-      ${mode === 'team'
-    ? betaCard(`My team · ${esc(teamName(me, cur.season))}`, teamHtml(), { cls: 'inj-list', sub: `${players.filter(p => p.owner === me).length} on the report · taxi listed last` })
-    : mode === 'sched'
-    ? betaCard(`My schedule · ${esc(teamName(me, cur.season))}`, scheduleHtml(), { cls: 'inj-list', sub: `${myGames.length} matchups left · opponents' players projected to miss each week` })
-    : betaCard(everything ? 'Whole league' : 'Your teams', sections.length ? sections.join('') : '<p class="empty">No subscriptions yet: open Subscriptions above and tap a team.</p>', { cls: 'inj-list', sub: everything ? `${nba.length} NBA teams with injuries` : `${sections.length} subscribed` })}`;
+    // INJURY REPORT REDESIGN (owner, Jan 1 2027, frontend-design skill; .ijx-* at the end of styles.css): navy header = your team's
+    // numbers for the week + the Return board, views as tabs along its bottom; then hx-grid: the view's list (left) and Recent
+    // changes, Subscriptions, How it works (right). Rows get a status edge (s-bad red / s-dtd amber / s-ok green).
+    const mineHurt = players.filter(p => p.owner === me);
+    const dWk = weekDates[teamWeek];
+    const inSeasonNow = nbaState?.season === cur.season && nbaState.season_type === 'regular' && dWk;
+    const act = mineHurt.filter(p => p.slot !== 'TX');
+    const outWk = inSeasonNow ? act.filter(p => injWeekCall(p, dWk, true)?.kind === 'out').length : act.filter(p => injBad(p.injury)).length;
+    const partWk = inSeasonNow ? act.filter(p => injWeekCall(p, dWk, true)?.kind === 'part').length : act.filter(p => !injBad(p.injury)).length;
+    const stat = (k, v, sub = '') => `<div class="txx-stat"><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+    const counts = { team: mineHurt.length, subs: s.f.length + s.n.length, all: players.length, sched: myGames.length };
+    const mainTitle = { team: 'Your team', sched: 'Your schedule', subs: 'Your subscriptions', all: 'Whole league' }[mode];
+    const mainSub = mode === 'team' ? `${mineHurt.length} on the report · taxi last`
+      : mode === 'sched' ? `${myGames.length} matchups left · who each opponent is missing`
+        : everything ? `${nba.length} NBA teams with injuries` : `${sections.length} subscribed`;
+    const mainHtml = mode === 'team' ? teamHtml() : mode === 'sched' ? scheduleHtml()
+      : sections.length ? sections.join('') : '<p class="empty">No subscriptions yet. Pick teams under Subscriptions.</p>';
+    $('#inj-body', body).innerHTML = `<div class="ijx">
+      <section class="hx-hero ijx-hero">
+        <div class="hx-hero-in">
+          <div class="hx-top"><h1 class="hx-h1">Injury report</h1><small class="ijx-live">Sleeper + ESPN, live</small></div>
+          <p class="hx-sub">${esc(teamName(me, cur.season))}${inSeasonNow ? `, week ${teamWeek} (${esc(shortMd(dWk.from))}–${esc(shortMd(dWk.to))})` : ''}.</p>
+          <div class="txx-board ijx-board">
+            ${stat('On your report', mineHurt.length, act.length < mineHurt.length ? `${mineHurt.length - act.length} on taxi` : '')}
+            ${stat(inSeasonNow ? `Out all week ${teamWeek}` : 'Out / IR', outWk, 'active roster')}
+            ${stat(inSeasonNow ? 'May miss part' : 'Day-to-day', partWk, 'active roster')}
+            ${stat('League-wide', players.length, `${players.filter(p => p.espn?.ofs).length} out for season`)}
+          </div>
+          ${returnBoard(mineHurt)}
+        </div>
+        <nav class="txx-tabs ijx-tabs" role="tablist" aria-label="Injury report view">${MODES.map(([id, label]) => `<button type="button" role="tab" data-mode="${id}" class="${mode === id ? 'on' : ''}" aria-selected="${mode === id}">${label}<small>${counts[id]}</small></button>`).join('')}</nav>
+      </section>
+      <div class="hx-grid ijx-grid">
+        <div class="hx-col ijx-main">
+          <div class="hx-head"><h2>${mainTitle}</h2><small>${esc(mainSub)}</small></div>
+          <div class="inj-list">${mainHtml}</div>
+        </div>
+        <aside class="hx-col ijx-aside">
+          ${recentCard(mode, s)}
+          <section class="ijx-side">
+            <details class="inj-subs"${mode === 'subs' && !(s.f.length + s.n.length) ? ' open' : ''}><summary>Subscriptions <small>${s.f.length + s.n.length} teams</small></summary>
+              <p class="ijx-note">Teams you follow in the “Your subscriptions” view and its recent changes.</p>
+              <div class="inj-subgroup"><span class="bk-bar-label">Fantasy teams</span><div>${teams.map(o => chip(`f:${o}`, teamName(o, cur.season), players.filter(p => p.owner === o).length, s.f.includes(o))).join('')}</div></div>
+              <div class="inj-subgroup"><span class="bk-bar-label">NBA teams</span><div>${[...NBA_TEAM_CODES].sort((a, b) => nbaTeamName(a).localeCompare(nbaTeamName(b))).map(t => chip(`n:${t}`, nbaTeamName(t), players.filter(p => p.team === t).length, s.n.includes(t))).join('')}</div></div>
+            </details>
+          </section>
+          <details class="txx-how ijx-how"><summary>How the injury report works</summary>
+            <p>League-wide: ${esc(count(players))}. Status comes from Sleeper; return estimates, “out for season” and news notes from ESPN’s injury report${Object.keys(espn).length ? '' : ' (not available right now)'}. Estimates are teams’ and reporters’ timelines, so they move. “Out all week” = out for the season or back after the week’s last game; “May miss part” = back during the week. With no estimate, Out / IR and day-to-day only count for this week and next.</p>
+            ${fpNote('game')}
+          </details>
+        </aside>
+      </div></div>`;
   };
 
   body.innerHTML = `<div class="gm-page bk-page">${tabs}<div id="inj-body"></div></div>`;
@@ -7880,7 +8040,7 @@ async function renderDepth(body, params) {
     const how = !fantasyView || ro || heal || mode !== 'chart' ? '' : `<details class="dcx-how"><summary>How the depth chart works</summary><p class="dc-help">This is the depth chart the Assistant Coach uses. Players in a Sleeper IR spot go into IR and drop to the bottom of their row; when one comes off IR he stays there, uncategorized, until you move him. The Auto-generate button resets the order and designations (your Cut List stays). Automatic order: the Starting 9 first, then the healthy bench by fantasy points per game, players without a game yet (by dynasty score), Out, taxi, then IR. Rows = each player’s main Sleeper position; an empty row borrows the best player who can also play there. L = locked points this season (weeks locked in parentheses).</p>${fpNote('game')}</details>`;
     return `<div class="dcy-tools">
       ${fantasyView && !ro ? '<button type="button" class="btn dc-auto">Auto-generate</button>' : ''}${fantasyView && !foreign ? `<label class="dc-check dc-heal${heal ? ' on' : ''}"><input type="checkbox" data-heal${heal ? ' checked' : ''}> ✚ Everyone healthy</label>` : ''}
-      ${mode === 'chart' ? `<label class="dc-check dc-advtog"><input type="checkbox" data-dcadv${advOn() ? ' checked' : ''}> Advanced view</label>` : ''}
+      <label class="dc-check dc-advtog"><input type="checkbox" data-dcadv${advOn() ? ' checked' : ''}> Advanced view</label>
       ${fantasyView ? `<label class="dc-check"><input type="checkbox" data-hidetaxi${hideTaxi() ? ' checked' : ''}> Hide taxi <small>(${players.filter(p => p.slot === 'TX').length})</small></label>` : ''}
       ${adv}</div>
       <p class="dc-status dcy-status">${status}</p>${how}`;
@@ -7905,6 +8065,16 @@ async function renderDepth(body, params) {
       <small class="dca-fp">${p.tot?.gp ? `<b>${bkF1(p.avg.fp)}</b> FP/G` : 'No games yet'} ${l5txt}</small>
       ${p.tot?.gp ? `<small class="dca-role">${bkF1(p.avg.min)} min · GS ${p.tot.gs ?? '—'}/${p.tot.gp}${usg != null ? ` · <span title="${esc(usgRole(usg))}">${usg.toFixed(1)}% usg</span>` : ''}</small>
       ${usg != null ? `<small class="dca-rolename">${esc(usgRole(usg))}</small>` : ''}` : ''}`;
+  };
+  // Compact version for the Lineup court's spots (owner, Jan 1 2027: "advanced view on all depth chart sections"): age, last 5
+  // (with the same arrow) and minutes on one or two short lines.
+  const advMini = p => {
+    const g = DC_L5.data?.[p.pid] ?? [];
+    const l5 = g.length ? g.slice(-L5_GAMES) : null;
+    const l5v = l5 ? l5.reduce((s, x) => s + x, 0) / l5.length : null;
+    const base = p.tot?.gp ? p.avg.fp : 0;
+    const dir = l5v == null || !base ? '' : l5v >= base * (1 + L5_EDGE) ? 'up' : l5v <= base * (1 - L5_EDGE) ? 'down' : 'flat';
+    return `<small class="dcl-adv">${p.age != null ? `${p.age} yrs` : ''}${p.tot?.gp ? `${p.age != null ? ' · ' : ''}${bkF1(p.avg.min)} min` : ''}</small>${l5v != null ? `<small class="dcl-adv"><i class="dca-l5 ${dir}">L5 <b>${bkF1(l5v)}</b> ${dir === 'up' ? '▲' : dir === 'down' ? '▼' : '▬'}</i></small>` : DC_L5.data === null ? '<small class="dcl-adv">L5 …</small>' : ''}`;
   };
   // Lock habits line (Advanced view): LGS (times in the starting lineup at tip-off), Lk% = weeks locked / LGS (capped at 100;
   // a lock counts as a start), best locked week. Fantasy chart = this team's; NBA chart = any team's.
@@ -7974,7 +8144,7 @@ async function renderDepth(body, params) {
       const { injury, hurt } = p ? injOf(p) : {};
       return `<button type="button" class="dcl-spot${p ? '' : ' empty'}${hurt ? ' hurt' : ''}${DC.slot === s ? ' on' : ''}" data-slot="${s}"${ro ? ' disabled' : ''} aria-label="${slot}: ${p ? esc(p.name) : 'open'}">
         <i class="dcl-slot${pcCls(slot)}">${slot}</i>
-        ${p ? `<img src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><b>${esc(short(p))}</b><small>${p.tot?.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games'}</small>${injury ? `<small class="dcl-inj${hurt ? ' bad' : ''}">${esc(injury)}</small>` : ''}` : `<span class="dcl-plus">+</span><b>Open</b><small>${ro ? '' : 'tap to fill'}</small>`}
+        ${p ? `<img src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><b>${esc(short(p))}</b><small>${p.tot?.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games'}</small>${advOn() ? advMini(p) : ''}${injury ? `<small class="dcl-inj${hurt ? ' bad' : ''}">${esc(injury)}</small>` : ''}` : `<span class="dcl-plus">+</span><b>Open</b><small>${ro ? '' : 'tap to fill'}</small>`}
       </button>`;
     };
     // Swap panel for the picked spot: the player there + everyone not in the Starting 9 who fits it (no taxi / IR).
@@ -7992,10 +8162,10 @@ async function renderDepth(body, params) {
     })();
     // Bench by designation (another manager: one plain list; their categories are private).
     const bench = players.filter(p => desigOf(p.pid) !== 'start' && !txHidden(p.pid));
-    const brow = p => { const { injury, hurt } = injOf(p); return `<li class="${hurt ? 'hurt' : ''}"><img src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span><span class="dcl-bn"><a href="${cardLink(p)}">${esc(p.name)}</a>${slotTag(p.pid)}${cutTag(p.pid)}</span><small>${posTxt(p.pos)} · ${esc(p.team || 'No NBA team')} · ${p.tot?.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games yet'}${injury ? ` · <i class="dcb-inj${hurt ? ' bad' : ''}">${esc(injury)}</i>` : ''}</small></span></li>`; };
+    const brow = p => { const { injury, hurt } = injOf(p); return `<li class="${hurt ? 'hurt' : ''}"><img src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span><span class="dcl-bn"><a href="${cardLink(p)}">${esc(p.name)}</a>${slotTag(p.pid)}${cutTag(p.pid)}</span>${advOn() ? `${advLines(p)}${injury ? `<small><i class="dcb-inj${hurt ? ' bad' : ''}">${esc(injury)}</i></small>` : ''}${lockHabits(p)}` : `<small>${posTxt(p.pos)} · ${esc(p.team || 'No NBA team')} · ${p.tot?.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games yet'}${injury ? ` · <i class="dcb-inj${hurt ? ' bad' : ''}">${esc(injury)}</i>` : ''}</small>`}</span></li>`; };
     const groups = foreign ? [['', 'Bench', null, bench]]
       : [...dcCats().filter(c => c.id !== 'start').map(c => [c.id, c.name, c.color, bench.filter(p => desigOf(p.pid) === c.id)]), ['none', 'Not designated', null, bench.filter(p => !desigOf(p.pid))]].filter(g => g[3].length);
-    return `<div class="dcl-wrap">
+    return `<div class="dcl-wrap${advOn() ? ' adv' : ''}">
       <div class="dcl-court">${courtSvg}<div class="dcl-grid">${COURT.map(spot).join('')}</div></div>
       ${panel}
       ${left.length && !panel ? `<p class="dc-help">${left.map(x => esc(x.name)).join(', ')} ${left.length === 1 ? 'is' : 'are'} in the Starting 9 but doesn’t fit an open slot.</p>` : ''}
@@ -8055,7 +8225,7 @@ async function renderDepth(body, params) {
     const autoText = `<b>Automatic designations</b> (they update with stats and injuries until you change one): <b>IR</b> = Sleeper IR; <b>Taxi</b> = Sleeper's taxi squad (always, even on your own designations: called up = uncategorized for you to place); <b>Starting 9</b> = best healthy lineup by FP/G; <b>Rotation</b> = your next unit: the same best lineup again from everyone left (not taxi; Out players count), valued by this season's projection blended with games played; ${bkTrim()
       ? `<b>Development</b> = young players (${DESIG_YOUNG} or younger) with real upside; <b>Hold</b> = players with little long-term value; <b>Stream</b> = everyone else.`
       : `<b>Development</b> = anyone (not on taxi) ${DESIG_YOUNG} or younger with a prospect grade of ${DESIG_GRADE} or better; <b>Hold</b> = a dynasty score under ${DESIG_HOLD_SCORE} at full health (Depth, Stash, Replaceable); <b>Stream</b> = everyone else.`}`;
-    return `${meter}${chips}<div class="dck-board">${cols.join('')}</div>
+    return `${meter}${chips}<div class="dck-board${advOn() ? ' adv' : ''}">${cols.join('')}</div>
       ${catEditor(cats)}
       <details class="dcx-how"><summary>How designations and the Cut List work</summary><p class="dc-help">${dcCustom(rawDesig()) ? 'Sleeper IR and taxi players are put in IR / Taxi automatically; when one comes off he’s left uncategorized for you to place.' : autoText} Drag a player to another column to change his category (Taxi follows Sleeper only); drag inside a column to order it (that order doesn’t change the depth chart). Drag a player onto the Cut List to tag him (he keeps his category, with a ✂); drag him off it, or use ⋮, to untag. With a position picked, the other players keep their places.</p></details>`;
   };
@@ -8130,12 +8300,13 @@ async function renderDepth(body, params) {
     const mk = `${g || 'none'}:${p.pid}`; // one menu per list, so the same player in two lists opens only where tapped
     const open = DC.dmenu === mk;
     const dk = desigOf(p.pid);
+    const kAdv = advOn() && cls.includes('dck-card'); // Roster moves cards in the Advanced view (owner, Jan 1 2027)
     return `<div class="dc-drow ${cls}${k && dgClass(k) ? ` ${dgClass(k)}` : ''}${open ? ' open' : ''}" data-dp="${p.pid}" data-g="${g ?? ''}">
       ${g ? `<span class="dc-rank">${i + 1}</span>` : ''}
       <img class="dc-photo" src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy" draggable="false" onerror="this.style.visibility='hidden'">
       <span class="dc-main"><span class="dc-name"><a href="${cardLink(p)}" draggable="false">${esc(p.name)}</a>${slotTag(p.pid)}${g === 'cut' && dk ? `<i class="dc-dg ${dgClass(dk)}">${dgLabel(dk)}</i>` : ''}${g === 'cut' ? '' : cutTag(p.pid)}</span>
-        <small>${posTxt(p.pos)} · ${esc(p.team || 'No NBA team')}${bkTrim() ? '' : ` · ${SLOT_WORD[p.slot] ?? `Starter · ${p.slot}`}`}</small>
-        <small class="dc-stats">${p.tot?.gp ? `<b>${bkF1(p.avg.fp)}</b> FP/G` : 'No games yet'} · Locked <b>${la ? num(la.pts) : 0}</b>${la ? ` (${la.starts})` : ''}${p.injury ? ` · <i class="dc-dinj">${esc(p.injury)}</i>` : ''}</small></span>
+        ${kAdv ? advLines(p) : `<small>${posTxt(p.pos)} · ${esc(p.team || 'No NBA team')}${bkTrim() ? '' : ` · ${SLOT_WORD[p.slot] ?? `Starter · ${p.slot}`}`}</small>`}
+        <small class="dc-stats">${kAdv ? '' : `${p.tot?.gp ? `<b>${bkF1(p.avg.fp)}</b> FP/G` : 'No games yet'} · `}Locked <b>${la ? num(la.pts) : 0}</b>${la ? ` (${la.starts}) · <b>${bkF1(la.pts / la.starts)}</b> avg` : ''}${p.injury ? ` · <i class="dc-dinj">${esc(p.injury)}</i>` : ''}</small>${kAdv ? lockHabits(p) : ''}</span>
       <button type="button" class="dc-menu" data-dmenu="${mk}" aria-label="Designation for ${esc(p.name)}" aria-expanded="${open}">⋮</button>
       ${open ? desigBtns(p.pid) : ''}
     </div>`;
@@ -8159,7 +8330,7 @@ async function renderDepth(body, params) {
 
   body.innerHTML = '<div class="gm-page dc-page dcy"><div id="dc-top"></div><div id="dc-chart"></div></div>';
   draw();
-  if (advOn() && mode === 'chart') loadDcL5(cur).then(() => { if (inOffice() && body.isConnected) draw(); });
+  if (advOn()) loadDcL5(cur).then(() => { if (inOffice() && body.isConnected) draw(); });
   // A name opens the Rosters card; "Back to Depth Chart" returns to the same scroll spot (like the Injury Report).
   try {
     const y = Number(sessionStorage.getItem('dc-scroll'));
@@ -8673,6 +8844,38 @@ function gmAutoRefresh(body, params, render, w) {
 // Lock-in coach board: which player cards are open (kept across the 2-minute refresh) and
 // dynasty values for the tier tags (injured players at full value, owner's choice; once per page load).
 const MB_OPEN = new Set();
+// LAST 3 VS THIS TEAM (owner, Jan 1 2027): tap an upcoming game chip on a coach card = his last 3 games against that team, dated.
+// VS_OPEN keeps the open chip ('pid|opp|date') across the 2-minute refresh; one open chip per player.
+const VS_OPEN = new Set();
+function fillVs(panel, season) {
+  const k = panel.dataset.k;
+  if (!k) { panel.hidden = true; return; }
+  const [pid, opp, date] = k.split('|');
+  panel.hidden = false;
+  panel.innerHTML = `<p class="gm-vs-h">Last 3 vs ${esc(opp)}</p><p class="gm-vs-wait">Loading…</p>`;
+  vsTeam(DATA, pid, opp, season, date).then(list => {
+    if (panel.dataset.k !== k) return;
+    const avg = list.length ? list.reduce((a, g) => a + g.fp, 0) / list.length : 0;
+    panel.innerHTML = `<p class="gm-vs-h">Last ${list.length || 3} vs ${esc(opp)}${list.length ? ` <b>${bkF1(avg)} avg</b>` : ''}</p>${list.length
+      ? `<ol class="gm-vs-list">${list.map(g => `<li><span class="gm-vs-d">${esc(new Date(`${g.date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }))}</span><span class="gm-vs-o">${g.away ? '@' : 'vs'} ${esc(opp)}${g.team ? ` <small>(${esc(g.team)})</small>` : ''}</span><span class="gm-vs-s">${Math.round(g.min)} min · ${g.pts} pts · ${g.reb} reb · ${g.ast} ast</span><b>${num(g.fp)}</b></li>`).join('')}</ol>
+        <p class="gm-vs-note">Fantasy points in this season’s league scoring${list.some(g => g.team && g.team !== list[0].team) ? '; the team in parentheses is who he played for then' : ''}.</p>`
+      : `<p class="gm-vs-wait">No games against ${esc(opp)} in his last 6 seasons.</p>`}`;
+  }).catch(() => { if (panel.dataset.k === k) panel.innerHTML = `<p class="gm-vs-wait">Couldn't load his games vs ${esc(opp)}. Try again in a moment.</p>`; });
+}
+function bindVs(body, season) {
+  body.querySelectorAll('.gm-vs[data-k]').forEach(p => fillVs(p, season));
+  body.querySelectorAll('.gm-vsbtn').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const k = b.dataset.vs, pid = k.split('|')[0];
+    const panel = b.closest('.gm-call')?.querySelector(`.gm-vs[data-vsfor="${CSS.escape(pid)}"]`);
+    const was = VS_OPEN.has(k);
+    for (const x of [...VS_OPEN]) if (x.startsWith(`${pid}|`)) VS_OPEN.delete(x);
+    if (!was) VS_OPEN.add(k);
+    b.closest('.gm-games')?.querySelectorAll('.gm-vsbtn').forEach(x => { const on = VS_OPEN.has(x.dataset.vs); x.classList.toggle('on', on); x.setAttribute('aria-expanded', on); });
+    if (!panel) return;
+    if (was) { delete panel.dataset.k; panel.hidden = true; } else { panel.dataset.k = k; fillVs(panel, season); }
+  }));
+}
 // Assistant Coach matchup strip (owner, Nov 15 2026): one panel per game of the week, swipe (touch, trackpad) or ‹ › / dots /
 // arrow keys. MB_PANEL = the left team of the panel on screen, kept across the 2-minute refresh (null = yours, the first).
 let MB_PANEL = null;
@@ -9333,7 +9536,17 @@ async function renderCoach(body, params) {
     // Upcoming games carry the Defense vs Position grade (Test features, owner Nov 2 2026).
     const inner = `<small>${shortDay(g.date)}${!g.done && !g.playing && tipShort(g) ? ` <span class="mb-tip">${tipShort(g)}</span>` : ''}</small><span>${g.home ? 'vs' : '@'} ${esc(g.opp ?? '')}${!g.done && !g.playing ? dvp(pid, g.opp) + (["locked", "final"].includes(r.call) ? "" : muChip(pos, g.opp)) : ''}</span><b>${g.pts != null ? num(g.pts) : g.done ? 'DNP' : g.playing ? 'Live' : '–'}</b>`;
     // Owner, Nov 8 2026: locks come from Sleeper now, so game chips are no longer tap-to-mark buttons.
+    // Owner, Jan 1 2027: an UPCOMING game is a button: tap = his last 3 games vs that team (vsPanel, filled by bindVs).
+    if (cls === 'next' && pid && g.opp) {
+      const k = `${pid}|${g.opp}|${g.date}`;
+      return `<button type="button" class="gm-game next gm-vsbtn${VS_OPEN.has(k) ? ' on' : ''}" data-vs="${esc(k)}" aria-expanded="${VS_OPEN.has(k)}" title="His last 3 games vs ${esc(g.opp)}">${inner}</button>`;
+    }
     return `<span class="gm-game ${cls}${isLocked ? ' locked' : ''}">${inner}</span>`;
+  };
+  // The panel under a card's game chips for the upcoming game that's open (one per card, data-vsfor = pid).
+  const vsPanel = (pid, sched) => {
+    const k = (sched ?? []).map(g => `${pid}|${g.opp}|${g.date}`).find(x => VS_OPEN.has(x));
+    return `<div class="gm-vs" data-vsfor="${esc(pid)}"${k ? ` data-k="${esc(k)}"` : ' hidden'}></div>`;
   };
   // BOX SCORES (owner, Nov 15 2026: "the stats each player has for each game ... include the live games too"): one line per game
   // he played or is playing, under the game chips: day + opponent, fantasy points, the box score (gm.js statLine), and for a game
@@ -9359,7 +9572,7 @@ async function renderCoach(body, params) {
         <div class="gm-who"><b>${esc(r.name)}</b> ${injuryTag(r)}<small>${esc([r.pos, r.team || 'No team', r.perGame ? `about ${num(r.perGame * LOCK_CAL)} a game` : ''].filter(Boolean).join(' · '))}</small></div>
         <span class="gm-badge">${label(r)}</span>
       </div>
-      ${r.sched.length ? `<div class="gm-games">${r.sched.map(g => game(r, g)).join('')}</div>${statRows(r.sched, r)}` : ''}
+      ${r.sched.length ? `<div class="gm-games">${r.sched.map(g => game(r, g)).join('')}</div>${vsPanel(r.pid, r.sched)}${statRows(r.sched, r)}` : ''}
       ${trim && !r.soft && !r.whatIf && !['locked', 'final', 'none'].includes(r.call) ? '' : `<p class="gm-text">${esc(r.text)}</p>`}
       ${["locked", "final"].includes(r.call) || r.soft ? "" : muLine(r.pos, r.sched)}
       ${ro ? '' : `<div class="gm-btns">${whatIfBtn(r, i, mine)}</div>`}
@@ -9530,7 +9743,7 @@ async function renderCoach(body, params) {
         <div class="gm-who"><b>${esc(p.name)}</b> ${injuryTag(p)}<small>${esc([p.pos, p.team || 'No team', p.perGame ? `about ${num(p.perGame * LOCK_CAL)} a game` : ''].filter(Boolean).join(' · '))}</small></div>
         <span class="gm-badge">${now ? `Live${left ? ` · ${left} left` : ''}` : left ? `${left} left` : 'No games'}</span>
       </div>
-      ${sched.length ? `<div class="gm-games">${sched.map(g => game({}, g, p.pid, p.pos)).join('')}</div>${statRows(sched)}` : ''}
+      ${sched.length ? `<div class="gm-games">${sched.map(g => game({}, g, p.pid, p.pos)).join('')}</div>${vsPanel(p.pid, sched)}${statRows(sched)}` : ''}
       <p class="gm-text">${esc(text)}</p>
       ${left ? muLine(p.pos, sched) : ''}
     </div>`;
@@ -9699,6 +9912,7 @@ async function renderCoach(body, params) {
   body.querySelectorAll('.gm-mark').forEach(b => b.addEventListener('click', () => setMark(b.dataset.pid, b.dataset.act, b.dataset.date)));
   body.querySelectorAll('.gm-pick').forEach(b => b.addEventListener('click', () => setMark(b.dataset.pid, 'pick', b.dataset.date)));
   bindWhatIfs(body, w, () => renderCoach(body, params).catch(() => {}));
+  bindVs(body, w.season);
   bindWsp(body);
   // Starting pipeline day buttons.
   body.querySelectorAll('.sp-days button').forEach(b => b.addEventListener('click', () => {
@@ -13234,7 +13448,7 @@ function renderHome(main, preview = null) {
   // What's new: Dismiss hides it for this account (every item shown = seen); Show brings it back on top and scrolls there.
   $('.page', main).addEventListener('click', e => { // on the page div: main is reused by every page
     if (e.target.closest('[data-new-dismiss]')) {
-      gmSave('gm-new-seen', [...new Set([...newSeen(), ...WHATS_NEW.map(n => n.id)])]);
+      gmSave('gm-new-seen', [...new Set([...newSeen(), ...newIds()])]);
       $('#hm-new', main)?.remove();
       $('.page', main)?.insertAdjacentHTML('beforeend', homeNewAgain());
     } else if (e.target.closest('[data-new-show]')) {
@@ -14384,44 +14598,79 @@ async function renderProps(main, params) {
 }
 let PR_BOARD = 'season'; // standings card: 'season' | 'all' (kept while browsing weeks)
 
-// WHAT'S NEW (owner, Dec 31 2026; back at the top of Home): newest changes first, each { id (unique, never reused), date, icon,
-// title, text, href | jump }. RULE (owner, always): NEVER add anything changed in the Commissioner's office (office tabs, Test
-// features, MyGM+, commish reports / tools); only what managers and visitors can see (public pages + MyGM). Dismiss = the ids
-// shown go into gm-new-seen (gmSave, synced per Google account; signed out = this device); the card comes back when an item
-// with a new id is added, or from "Show what's new" at the bottom of Home (clears the list).
+// WHAT'S NEW (owner, Dec 31 2026 / Jan 1 2027; at the top of Home): PATCH NOTES. WHATS_NEW = releases, newest first: { date (the day
+// the owner uploads it), sections: [{ icon, title, href, items: [{ id, text }] }] }. One release per upload: keep adding to the newest
+// release while it hasn't been uploaded (owner: "keep updating it as if it's one release"); put every change under its SECTION (a page
+// or MyGM tab), two or more changes to the same section = bullets in the same spot; keep the section link. Item ids are unique and
+// never reused. RULE (owner, always): NEVER add anything changed in the Commissioner's office (office tabs, Test features, MyGM+,
+// commish reports / tools); only what managers and visitors see (public pages + MyGM). Dismiss = every item id shown goes into
+// gm-new-seen (gmSave, synced per Google account; signed out = this device); the card comes back when an item with a new id is added,
+// or from "Show what's new" at the bottom of Home (clears the list).
 const WHATS_NEW = [
-  { id: '2026-12-31-trade-trees', date: '2026-12-31', icon: 'tree', title: 'Trade Trees', text: 'New in Hall of Fame: pick any trade and follow everything each team got from it, through every flip since, to see who’s winning it.', href: '#/trade-trees' },
-  { id: '2026-12-31-records-tab', date: '2026-12-31', icon: 'book', title: 'Records on every player card', text: 'Rosters cards have a Records tab: every league record board the player is on, with his place and number.', href: '#/mygm?tab=rosters' },
-  { id: '2026-12-31-frozen-heads', date: '2026-12-31', icon: 'list', title: 'Headers that follow you', text: 'The Rosters table and the game log keep their column headers at the top as you scroll down.', href: '#/mygm?tab=rosters' },
-  { id: '2026-12-31-sleeper-colors', date: '2026-12-31', icon: 'star', title: 'Sleeper colors in the game log', text: 'Green, yellow and red stat boxes with the same cutoffs as the Sleeper app. League starts are now the blue rows.', href: '#/mygm?tab=rosters' },
-  { id: '2026-12-31-season-chart', date: '2026-12-31', icon: 'clock', title: 'Season chart in time order', text: 'On a Rosters card’s Season by season chart, each fantasy team’s stretch reads left to right, newest team on the right.', href: '#/mygm?tab=rosters' },
-  { id: '2026-12-31-healthy', date: '2026-12-31', icon: 'target', title: 'Depth Chart: Everyone healthy', text: 'See and edit how your team lines up at full health. Your real depth chart stays as it is.', href: '#/mygm?tab=depth' },
-  { id: '2026-12-31-dc-advanced', date: '2026-12-31', icon: 'users', title: 'Depth Chart: Advanced view', text: 'Bigger cards with age, every position, last 5 games, minutes, usage and lock habits. Every card shows his average lock.', href: '#/mygm?tab=depth' },
-  { id: '2026-12-31-adv-windows', date: '2026-12-31', icon: 'gauge', title: 'Advanced Stats: last week, 2 weeks, month', text: 'Leaders, players and teams can be viewed over the last week, last 2 weeks or last month, not just the season.', href: '#/mygm?tab=advanced' },
-  { id: '2026-12-31-inbox', date: '2026-12-31', icon: 'clipboard', title: 'Inbox: search and cleaner counts', text: 'Search your email, see unread and favorites counts at a glance. Emails older than 3 weeks move to the archive on their own.', href: '#/mygm?tab=desk' },
+  { date: '2027-01-01', sections: [
+    { icon: 'tree', title: 'Trade Trees', href: '#/trade-trees', items: [
+      { id: '2027-01-01-tt-new', text: 'New in Hall of Fame: pick any trade and follow everything each team got from it, through every flip since, to see who’s winning it.' },
+      { id: '2027-01-01-tt-links', text: 'Every trade on Transactions, Trade Court and Rivalry now links to its tree.' },
+    ] },
+    { icon: 'clipboard', title: 'Rosters', href: '#/mygm?tab=rosters', items: [
+      { id: '2027-01-01-ro-records', text: 'New Records tab on every player card: each league record board he’s on, with his place and number.' },
+      { id: '2027-01-01-ro-heads', text: 'The roster table and the game log keep their column headers at the top as you scroll down.' },
+      { id: '2027-01-01-ro-colors', text: 'Game log stats in Sleeper’s green, yellow and red, with the same cutoffs as the app. League starts are now the blue rows.' },
+      { id: '2027-01-01-ro-chart', text: 'Season by season chart reads in time order: each fantasy team’s stretch left to right, newest on the right.' },
+      { id: '2027-01-01-ro-yrtable', text: 'Season by season shows the full table right away. Tap “Hide the full table” to fold it; your choice is remembered.' },
+      { id: '2027-01-01-ro-fpcol', text: 'Game log: fantasy points now sit right next to the date.' },
+    ] },
+    { icon: 'whistle', title: 'Assistant Coach', href: '#/mygm?tab=coach', items: [
+      { id: '2027-01-01-co-vs', text: 'Tap any game a player hasn’t played yet to see his last 3 games against that team, with dates, stats and the average.' },
+    ] },
+    { icon: 'users', title: 'Depth Chart', href: '#/mygm?tab=depth', items: [
+      { id: '2027-01-01-dc-healthy', text: 'Everyone healthy: see and edit how your team lines up at full health. Your real depth chart stays as it is.' },
+      { id: '2027-01-01-dc-adv', text: 'Advanced view on every tab (depth chart, Lineup and Roster moves): age, every position, last 5 games, minutes, usage and lock habits.' },
+      { id: '2027-01-01-dc-avglk', text: 'Every player card shows his locked points and average per week locked.' },
+    ] },
+    { icon: 'gauge', title: 'Advanced Stats', href: '#/mygm?tab=advanced', items: [
+      { id: '2027-01-01-as-windows', text: 'Leaders, players and both team tabs can be viewed over the last week, last 2 weeks or last month, not just the season.' },
+      { id: '2027-01-01-as-cons', text: 'Consistency table numbers now sit centered under their headers.' },
+      { id: '2027-01-01-as-lteam', text: 'League Teams: pick any team in the league, not just yours. Team leaders now sit at the top.' },
+    ] },
+    { icon: 'trophy', title: 'Trophy Room', href: '#/mygm?tab=desk&view=trophies', items: [
+      { id: '2027-01-01-tr-redesign', text: 'Redesigned: your trophy case up top with a banner for every season hanging from the rafters, then your records, player honors, manager awards and rivalry trophies.' },
+    ] },
+    { icon: 'desk', title: 'Injury Report', href: '#/mygm?tab=desk&view=injuries', items: [
+      { id: '2027-01-01-ij-redesign', text: 'Redesigned: your week at a glance up top, plus a Return board that sorts your injured players by when they’re due back (any day, this week, next week, longer).' },
+    ] },
+    { icon: 'desk', title: 'Notes', href: '#/mygm?tab=desk&view=notes', items: [
+      { id: '2027-01-01-nt-redesign', text: 'Redesigned: write on an index card up top; your notes show as cards, pinned ones first with a gold pin.' },
+    ] },
+    { icon: 'desk', title: 'Inbox', href: '#/mygm?tab=desk', items: [
+      { id: '2027-01-01-ib-search', text: 'Search your email.' },
+      { id: '2027-01-01-ib-counts', text: 'Unread and favorites counts at a glance; emails older than 3 weeks move to the archive on their own.' },
+      { id: '2027-01-01-ib-ret', text: 'Team Doctor sends fewer emails: new “Return updates” (on) only when a player moves back toward playing. “All injury updates” is now off; turn it on in Email subscriptions.' },
+      { id: '2027-01-01-ib-ass', text: 'The Assistant Coach’s lock call emails got a little more honest about his credentials.' },
+      { id: '2027-01-01-ib-betday', text: 'The “who pays” Wager Week email now names the day the bet is placed: the day with the most NBA games the following Monday to Sunday.' },
+    ] },
+  ] },
 ];
+const newIds = () => WHATS_NEW.flatMap(r => r.sections.flatMap(s => s.items.map(i => i.id)));
 const newSeen = () => new Set(gmLoad('gm-new-seen', []));
-const newOpen = () => WHATS_NEW.some(n => !newSeen().has(n.id));
+const newOpen = () => newIds().some(id => !newSeen().has(id));
 function homeNew() {
   if (!WHATS_NEW.length || !newOpen()) return '';
   const seen = newSeen();
-  // Dated by the day the owner uploaded them (owner, Dec 31 2026); one group per date, newest first.
   const fmtD = d => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-  const dates = [...new Set(WHATS_NEW.map(n => n.date))].sort().reverse();
   return `
     <section class="hxn" id="hm-new" aria-labelledby="hxn-h">
       <div class="hxn-head"><h2 id="hxn-h">What’s new</h2>
         <button type="button" class="hxn-x" data-new-dismiss>Dismiss</button></div>
-      ${dates.map(d => `<h3 class="hxn-date"><time datetime="${d}">${esc(fmtD(d))}</time></h3>
-      <ul class="hxn-list">${WHATS_NEW.filter(n => n.date === d).map(n => `
-        <li><a class="hxn-item${seen.has(n.id) ? '' : ' fresh'}" href="${n.href ?? '#/home'}"${n.jump ? ` data-jump="${n.jump}"` : ''}>
-          <span class="hxn-ic">${icon(n.icon)}</span>
-          <span class="hxn-body"><b>${esc(n.title)}</b><small>${esc(n.text)}</small></span>
-        </a></li>`).join('')}
-      </ul>`).join('')}
+      ${WHATS_NEW.map(r => `<h3 class="hxn-date"><time datetime="${r.date}">${esc(fmtD(r.date))}</time></h3>
+      <div class="hxn-secs">${r.sections.map(s => `
+        <section class="hxn-sec${s.items.some(i => !seen.has(i.id)) ? ' fresh' : ''}">
+          <a class="hxn-st" href="${s.href ?? '#/home'}"><span class="hxn-ic">${icon(s.icon)}</span><b>${esc(s.title)}</b>${icon('arrow')}</a>
+          <ul>${s.items.map(i => `<li class="${seen.has(i.id) ? '' : 'fresh'}">${esc(i.text)}</li>`).join('')}</ul>
+        </section>`).join('')}</div>`).join('')}
     </section>`;
 }
-const homeNewAgain = () => (WHATS_NEW.length && !newOpen() ? `<div class="hxn-again" id="hm-new-again"><button type="button" data-new-show>${icon('star')} Show what’s new</button></div>` : '');
+const homeNewAgain = () => (newIds().length && !newOpen() ? `<div class="hxn-again" id="hm-new-again"><button type="button" data-new-show>${icon('star')} Show what’s new</button></div>` : '');
 
 // Taxi players of the week (owner, Oct 27 2026): the 5 best single games by taxi players last week, one per
 // player, from data/taxi-week.json (built nightly once per week, assets/taxiweek.js). No file = no card.
@@ -14643,6 +14892,7 @@ function courtCard(c) {
         </div>`).join('')}
       </div>
       ${courtNumbers(c)}
+      <p class="tc-tree"><a href="${esc(`#/trade-trees?${new URLSearchParams({ case: c.no, ret: `#/trade-court?case=${c.no}`, retl: 'Back to Trade Court' })}`)}">${icon('tree')}<span>Trade tree: what each team got from it since</span></a></p>
       <footer class="tc-foot">${courtFoot(c, tally(c, []), null, false)}</footer>
     </article>`;
 }

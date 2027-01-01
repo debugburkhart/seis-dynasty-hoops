@@ -4,7 +4,7 @@
 // (inboxMessages) builds every message from the site's own data each visit (nothing is sent anywhere); this module
 // only draws them and keeps the reader's state:
 //   gm-inbox-{owner}      = { first (ms, first visit), s: { msgId: { r (read), a (archived), f (favorite), t (first seen) } } }
-//   gm-inbox-subs-{owner} = { type: false } (unsubscribed email types; everything is on by default)
+//   gm-inbox-subs-{owner} = { type: false | true } (only changes from each type's default; doc-upd is off by default, the rest on)
 // Both via gmSave, synced per Google account through the 'gm-inbox-' prefix in sync.js.
 // Messages older than BACKLOG_DAYS before the first visit start out read, so a new inbox isn't a wall of bold.
 // Emails older than ARCHIVE_DAYS archive themselves (owner, Dec 9 2026) unless 'Move to inbox' was used (a: 0).
@@ -20,7 +20,10 @@ export const CONTACTS = {
 // Email types: [type, contact, name, what it is]. Order = the Subscriptions page.
 export const INBOX_TYPES = [
   ['doc-new', 'doc', 'New injuries', 'A player on your team is added to the injury report (DTD, Out, IR …).'],
-  ['doc-upd', 'doc', 'Injury updates', 'A status, return date or report changes for one of your players, or he comes off the report. Every word from Sleeper and ESPN.'],
+  // 5th value false = OFF until the manager turns it on (owner, Jan 1 2027: All injury updates off, Return updates on by default).
+  // Return updates = only the injury updates where a player moves back toward playing (IR -> Out / DTD, or Out / DTD / IR -> healthy).
+  ['doc-ret', 'doc', 'Return updates', 'Only when one of your players moves back toward playing: IR to Out or day-to-day, or Out / day-to-day to healthy.'],
+  ['doc-upd', 'doc', 'All injury updates', 'Every change for one of your players: status, return date, injury, Sleeper’s note or a new ESPN report, or he comes off the report. Many emails; Return updates are included.', false],
   ['doc-brief', 'doc', 'Weekly injury brief', 'Who’s out on your team and your opponent’s, at the start of each week.'],
   ['office-prec', 'office', 'Your personal records', 'Your team beats one of its own bests.'],
   ['office-rec', 'office', 'League records', 'Any record in the Record Book is broken, tied or gets a new leader, whoever did it.'],
@@ -90,6 +93,8 @@ export function renderInbox(host, msgs, h) {
   const save = () => h.gmSave(SK, st);
   if (fresh) save();
   const subs = () => h.gmLoad(SUBK, {}) ?? {};
+  // A type is on unless saved false; a default-off type (5th value false) is on only when saved true.
+  const isOn = (sb, t) => sb[t] ?? (TYPE[t]?.[4] !== false);
   const isRead = m => st.s[m.id]?.r ?? (m.at < st.first - BACKLOG_DAYS * 864e5);
   const oldAt = now - ARCHIVE_DAYS * 864e5;
   const isArch = m => { const a = st.s[m.id]?.a; return a === 1 || (a !== 0 && m.at < oldAt); };
@@ -97,7 +102,7 @@ export function renderInbox(host, msgs, h) {
   const set = (m, patch) => { st.s[m.id] = { ...(st.s[m.id] ?? {}), ...patch }; save(); };
 
   msgs.sort((a, b) => b.at - a.at);
-  const on = () => { const sb = subs(); return msgs.filter(m => sb[m.type] !== false); };
+  const on = () => { const sb = subs(); return msgs.filter(m => isOn(sb, m.type) || (m.ret && isOn(sb, 'doc-ret'))); };
   const inFolder = (m, f) => (f === 'fav' ? isFav(m) : f === 'archive' ? isArch(m) : !isArch(m));
   const text = m => (m._q ??= fold(`${m.subject} ${m.preview ?? ''} ${CONTACTS[m.from]?.name ?? ''} ${String(m.body ?? '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'")}`));
   const matches = m => { const q = fold(IB.q).trim(); return !q || q.split(/\s+/).every(w => text(m).includes(w)); };
@@ -122,7 +127,7 @@ export function renderInbox(host, msgs, h) {
         const n = live.filter(m => m.from === id && inFolder(m, IB.folder) && !isRead(m)).length;
         return `<button type="button" class="ib-f ib-who${IB.page === 'mail' && IB.from === id ? ' on' : ''}" data-from="${id}">${crest(h, id)}<span>${c.name}</span>${n ? `<b>${n}</b>` : ''}</button>`;
       }).join('')}
-      <button type="button" class="ib-f ib-subsbtn${IB.page === 'subs' ? ' on' : ''}" data-page="subs"><span>Email subscriptions</span><i>${INBOX_TYPES.filter(t => subs()[t[0]] !== false).length}/${INBOX_TYPES.length}</i></button>
+      <button type="button" class="ib-f ib-subsbtn${IB.page === 'subs' ? ' on' : ''}" data-page="subs"><span>Email subscriptions</span><i>${INBOX_TYPES.filter(t => isOn(subs(), t[0])).length}/${INBOX_TYPES.length}</i></button>
     </nav>`;
 
     if (IB.page === 'subs') {
@@ -133,9 +138,9 @@ export function renderInbox(host, msgs, h) {
           ${Object.entries(CONTACTS).map(([cid, c]) => `<div class="ib-subs-group">
             <div class="ib-subs-who">${crest(h, cid)}<span><b>${c.name}</b><small>${c.role}</small></span></div>
             ${INBOX_TYPES.filter(t => t[1] === cid).map(([t, , l, d]) => {
-              const n = msgs.filter(m => m.type === t).length;
+              const n = msgs.filter(m => (t === 'doc-ret' ? m.ret : m.type === t)).length;
               return `<label class="ib-sub"><span><b>${l}</b><small>${d}</small><small class="ib-sub-n">${n ? `${n} email${n === 1 ? '' : 's'} right now` : 'None right now'}</small></span>
-                <input type="checkbox" class="ib-switch" data-sub="${t}"${sb[t] !== false ? ' checked' : ''} aria-label="${h.esc(l)}"></label>`;
+                <input type="checkbox" class="ib-switch" data-sub="${t}"${isOn(sb, t) ? ' checked' : ''} aria-label="${h.esc(l)}"></label>`;
             }).join('')}</div>`).join('')}
         </section></div>`;
       return;
@@ -227,7 +232,8 @@ export function renderInbox(host, msgs, h) {
     const box = e.target.closest('[data-sub]');
     if (!box) return;
     const sb = { ...subs() };
-    if (box.checked) delete sb[box.dataset.sub]; else sb[box.dataset.sub] = false;
+    const t = box.dataset.sub, dflt = TYPE[t]?.[4] !== false;
+    if (box.checked === dflt) delete sb[t]; else sb[t] = box.checked;
     h.gmSave(SUBK, sb);
     draw();
   };
