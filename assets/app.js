@@ -7130,6 +7130,28 @@ async function renderInjuries(body, params, me) {
 const DC_WORD = { PG: 'Point guard', SG: 'Shooting guard', G: 'Guard (PG or SG)', SF: 'Small forward', PF: 'Power forward', F: 'Forward (SF or PF)', C: 'Center', U1: 'Utility (anyone)', U2: 'Utility (anyone)' };
 const DC = { menu: null, dmenu: null, undes: false, catsOpen: false, cols: null, heal: false };
 const HEAL_MIN_GP = 5; // Everyone healthy view: fewer games played = valued by the full-health dynasty projection
+// Depth Chart Advanced view: each player's recent games (FP, oldest first) from this week's + the 2 earlier weeks' box scores
+// (locks.js weekBoxes, league scoring). Read once per 10 minutes, only while Advanced is on. data null = loading, false = failed.
+const DC_L5 = { at: 0, data: undefined };
+async function loadDcL5(cur) {
+  if (DC_L5.data && Date.now() - DC_L5.at < 600_000) return DC_L5.data;
+  if (DC_L5.data === null) return DC_L5.wait;
+  DC_L5.data = null;
+  DC_L5.wait = (async () => {
+    try {
+      const [st, league] = await Promise.all([get('/v1/state/nba', {}), get(`/v1/league/${cur.leagueId}`, {})]);
+      const wk = String(st?.season) === String(cur.season) && ['regular', 'post'].includes(st.season_type) ? Number(st.week) || 1 : null;
+      if (!wk) { DC_L5.data = {}; return DC_L5.data; }
+      const boxes = await Promise.all([wk - 2, wk - 1, wk].filter(w => w >= 1).map(w => weekBoxes(cur.season, w, league?.scoring_settings ?? {}).catch(() => null)));
+      const by = {};
+      for (const b of boxes) for (const [pid, list] of Object.entries(b?.games ?? {})) for (const g of list) if (g.done) (by[pid] ??= []).push(g); // finished games only
+      DC_L5.data = Object.fromEntries(Object.entries(by).map(([pid, l]) => [pid, l.sort((a, b) => (a.date < b.date ? -1 : 1)).map(g => g.p)]));
+    } catch { DC_L5.data = false; }
+    DC_L5.at = Date.now();
+    return DC_L5.data;
+  })();
+  return DC_L5.wait;
+}
 const hideTaxi = () => gmLoad('gm-dc-hidetaxi', false);
 // Hide taxi + a drag in a list that hides them: put each hidden taxi player back right after the player who was above him
 // in the full list (same rule as the chart's domCols), so hiding never loses an order (owner's bug report, Nov 9 2026).
@@ -7466,6 +7488,13 @@ async function renderDepth(body, params) {
   // plus this team's share on a fantasy chart when he also scored for another team.
   const lockAll = lockedTotals(DL, { season: cur.season });
   const lockHere = fantasyView ? lockedTotals(DL, { season: cur.season, owner: me }) : null;
+  // LOCK HABITS (owner, Dec 31 2026, Advanced view): best locked week this season, this team's on a fantasy chart, any team's
+  // on an NBA chart (DL = finished weeks + this week's Sleeper locks).
+  const bestLk = {};
+  for (const r of DL.playerWeeks ?? []) {
+    if (String(r.s) !== String(cur.season) || (fantasyView && r.o !== me)) continue;
+    if (!bestLk[r.pid] || r.p > bestLk[r.pid].p) bestLk[r.pid] = { p: r.p, w: r.w, live: r.live };
+  }
   // ONE CHART (owner, Nov 9 2026: "Revert back to 1 Depth chart"; the Current / Season split of the same day is gone): the
   // chart is the one the Assistant Coach reads (gm-dc-chart-{owner} + gm-dc-desig-{owner}); Sleeper IR players go to IR and
   // the bottom. Old Season saves (gm-dc-hchart- / -hdesig- / -hflex-) are just ignored. healthy stays false (helpers keep it).
@@ -7675,12 +7704,43 @@ async function renderDepth(body, params) {
     const how = !fantasyView || ro || heal || mode !== 'chart' ? '' : `<details class="dcx-how"><summary>How the depth chart works</summary><p class="dc-help">This is the depth chart the Assistant Coach uses. Players in a Sleeper IR spot go into IR and drop to the bottom of their row; when one comes off IR he stays there, uncategorized, until you move him. The Auto-generate button resets the order and designations (your Cut List stays). Automatic order: the Starting 9 first, then the healthy bench by fantasy points per game, players without a game yet (by dynasty score), Out, taxi, then IR. Rows = each player’s main Sleeper position; an empty row borrows the best player who can also play there. L = locked points this season (weeks locked in parentheses).</p>${fpNote('game')}</details>`;
     return `<div class="dcy-tools">
       ${fantasyView && !ro ? '<button type="button" class="btn dc-auto">Auto-generate</button>' : ''}${fantasyView && !foreign ? `<label class="dc-check dc-heal${heal ? ' on' : ''}"><input type="checkbox" data-heal${heal ? ' checked' : ''}> ✚ Everyone healthy</label>` : ''}
+      ${mode === 'chart' ? `<label class="dc-check dc-advtog"><input type="checkbox" data-dcadv${advOn() ? ' checked' : ''}> Advanced view</label>` : ''}
       ${fantasyView ? `<label class="dc-check"><input type="checkbox" data-hidetaxi${hideTaxi() ? ' checked' : ''}> Hide taxi <small>(${players.filter(p => p.slot === 'TX').length})</small></label>` : ''}
       ${adv}</div>
       <p class="dc-status dcy-status">${status}</p>${how}`;
   };
 
   // ---- A: the board ----
+  // ADVANCED VIEW (owner, Dec 31 2026: "a toggle for a more advanced view that makes every box larger and shows age, all positions
+  // he can play" + the owner's pick "Role + recent form"): gm-dc-adv (synced via 'gm-dc-'). Bigger cards: age + every Sleeper
+  // position, FP/G next to his last-5 FP/G (▲ / ▼ when L5_EDGE 5%+ off his season, same rule as the Rosters card), minutes + NBA
+  // games started, usage % + role (usgRole). Last 5 = box scores of this week and the 2 before (loadDcL5, read only when it's on).
+  const advOn = () => gmLoad('gm-dc-adv', false);
+  const advLines = p => {
+    if (DC_L5.data === undefined) loadDcL5(cur).then(() => { if (inOffice() && body.isConnected) draw(); });
+    const g = DC_L5.data?.[p.pid] ?? [];
+    const l5 = g.length ? g.slice(-L5_GAMES) : null;
+    const l5v = l5 ? l5.reduce((s, x) => s + x, 0) / l5.length : null;
+    const base = p.tot?.gp ? p.avg.fp : 0;
+    const dir = l5v == null || !base ? '' : l5v >= base * (1 + L5_EDGE) ? 'up' : l5v <= base * (1 - L5_EDGE) ? 'down' : 'flat';
+    const l5txt = DC_L5.data === null ? '<i class="dca-l5">L5 …</i>' : l5v == null ? '' : `<i class="dca-l5 ${dir}" title="Average of his last ${l5.length} games (${l5.map(x => bkF1(x)).join(', ')}) vs ${bkF1(base)} FP/G this season">L5 <b>${bkF1(l5v)}</b> ${dir === 'up' ? '▲' : dir === 'down' ? '▼' : '▬'}</i>`;
+    const usg = p.tot?.usg;
+    return `<small class="dca-bio">${p.age != null ? `${p.age} yrs · ` : ''}${posTxt(p.pos)}${p.team ? ` · ${esc(p.team)}` : ''}</small>
+      <small class="dca-fp">${p.tot?.gp ? `<b>${bkF1(p.avg.fp)}</b> FP/G` : 'No games yet'} ${l5txt}</small>
+      ${p.tot?.gp ? `<small class="dca-role">${bkF1(p.avg.min)} min · GS ${p.tot.gs ?? '—'}/${p.tot.gp}${usg != null ? ` · <span title="${esc(usgRole(usg))}">${usg.toFixed(1)}% usg</span>` : ''}</small>
+      ${usg != null ? `<small class="dca-rolename">${esc(usgRole(usg))}</small>` : ''}` : ''}`;
+  };
+  // Lock habits line (Advanced view): LGS (times in the starting lineup at tip-off), Lk% = weeks locked / LGS (capped at 100;
+  // a lock counts as a start), best locked week. Fantasy chart = this team's; NBA chart = any team's.
+  const lockHabits = p => {
+    const n = lgs?.[p.pid]?.n ?? 0;
+    const lk = (fantasyView ? lockHere : lockAll)?.[p.pid];
+    const b = bestLk[p.pid];
+    if (!n && !lk && !b) return lgs ? `<small class="dca-lock">No starts or locks${fantasyView ? ' for this team' : ''} yet</small>` : '';
+    const pct = n && lk ? Math.min(100, Math.round(lk.starts / n * 100)) : n ? 0 : null;
+    const who = fantasyView ? 'for this team' : 'for any team';
+    return `<small class="dca-lock" title="Lock habits this season ${who}: LGS = times he was in the starting lineup when his game tipped; Lk% = weeks locked per LGS; best = his biggest locked week">${lgs ? `LGS <b>${n}</b>` : ''}${pct != null ? ` · Lk <b>${pct}%</b>` : ''}${b ? ` · Best <b>${bkF1(b.p)}</b> (Wk ${b.w}${b.live ? ', live' : ''})` : ''}</small>`;
+  };
   const card = (p, pos, i, o = {}) => {
     if (!p.pid) return `<div class="dcb-card unknown"><span class="dc-rank">${pos}${i + 1}</span><span class="dcb-who"><b>${esc(p.name)}</b><small>Not in Sleeper</small></span></div>`;
     const { injury, hurt } = injOf(p);
@@ -7691,7 +7751,9 @@ async function renderDepth(body, params) {
       <span class="dc-rank${fantasyView ? (st ? ' st' : ' bn') + pcCls(pos) : i === 0 ? ' first' : ''}">${pos}${i + 1}</span>
       <img class="dcb-ph" src="${playerPhoto(DATA, p.pid)}" alt="" loading="lazy" draggable="false" onerror="this.style.visibility='hidden'">
       <span class="dcb-who"><b>${cut ? '<i class="dc-chipcut">✂</i>' : ''}${esc(short(p))}</b>
-        <small>${p.tot?.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games'}${la ? ` · L ${num(la.pts)} (${la.starts})` : ''}</small>
+        ${advOn() ? advLines(p) : `<small>${p.tot?.gp ? `${bkF1(p.avg.fp)} FP/G` : 'No games'}</small>`}
+        ${la ? `<small class="dcb-lk" title="Locked points this season (weeks locked) · average per week locked">L ${num(la.pts)} (${la.starts}) · <b>${bkF1(la.pts / la.starts)}</b> avg</small>` : ''}
+        ${advOn() ? lockHabits(p) : ''}
         ${injury || o.fresh || o.from || p.slot === 'TX' || p.wasHurt ? `<small class="dcb-tags">${p.wasHurt ? `<i class="dcb-healed" title="Injured${p.wasIr ? ' (in a Sleeper IR spot)' : ''}: treated as healthy in this view">✚ ${p.wasIr ? 'IR' : 'Hurt'}</i>` : ''}${injury ? `<i class="dcb-inj${hurt ? ' bad' : ''}">${esc(injury)}</i>` : ''}${p.slot === 'TX' ? '<i class="dcb-tx">Taxi</i>' : ''}${o.fresh ? '<i class="dc-new">New</i>' : ''}${o.from ? `<i class="dc-from">from ${o.from}</i>` : ''}</small>` : ''}</span>
     </div>`;
   };
@@ -7710,7 +7772,7 @@ async function renderDepth(body, params) {
       </section>`;
     }).join('');
     const off = fantasyView ? [] : players.filter(p => !chart.listed.has(p.pid)).sort((a, b) => fpgOf(b) - fpgOf(a));
-    return `<div class="dcb-board">${lanes}</div>
+    return `<div class="dcb-board${advOn() ? ' adv' : ''}">${lanes}</div>
       ${off.length ? `<div class="dc-off"><span class="bk-bar-label">On the roster, not on ESPN’s chart</span>${off.map((p, i) => row(p, i, '')).join('')}</div>` : ''}
       ${fantasyView ? '' : fpNote('game')}`;
   };
@@ -7921,6 +7983,7 @@ async function renderDepth(body, params) {
 
   body.innerHTML = '<div class="gm-page dc-page dcy"><div id="dc-top"></div><div id="dc-chart"></div></div>';
   draw();
+  if (advOn() && mode === 'chart') loadDcL5(cur).then(() => { if (inOffice() && body.isConnected) draw(); });
   // A name opens the Rosters card; "Back to Depth Chart" returns to the same scroll spot (like the Injury Report).
   try {
     const y = Number(sessionStorage.getItem('dc-scroll'));
@@ -7941,6 +8004,7 @@ async function renderDepth(body, params) {
   const page = $('.dc-page', body); // new on every render, so a sync redraw never doubles the listeners
   page.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-open]')) { e.preventDefault(); e.target.click(); } });
   page.addEventListener('change', e => {
+    if (e.target.matches('[data-dcadv]')) { gmSave('gm-dc-adv', e.target.checked); draw(); if (e.target.checked) loadDcL5(cur).then(() => { if (inOffice()) draw(); }); return; }
     if (e.target.matches('[data-heal]')) { DC.heal = e.target.checked; DC.open = null; DC.menu = null; DC.slot = null; renderDepth(body, params).catch(() => {}); return; }
     if (e.target.matches('[data-hidetaxi]')) { gmSave('gm-dc-hidetaxi', e.target.checked); DC.menu = null; draw(); return; }
     // Category name / short label (Customize categories): saved when the field is left or Enter is pressed.

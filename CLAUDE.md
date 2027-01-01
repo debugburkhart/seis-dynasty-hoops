@@ -432,6 +432,10 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   (.aw-cut); list(rows, value, sub, extra, below) in renderRaces. Steal of the Draft too (draftOfYear().stealsNext = picks 4-8;
   steals stays the top 3 for the Awards banner). Team races (GM, Draft of the Year), named
   All-Star teams and the award emails (racesSend) are unchanged.
+  ALL-STARS LAYOUT (owner, same day: "the player name layout for all stars needs serious work"): the card had 3 lists inside a
+  half-width column (~110px each, names broke every few letters). Now `.cm-races .card:has(.aw-stars)` spans the whole row and
+  .aw-stars = repeat(auto-fit, minmax(min(260px, 100%), 1fr)) (3 / 2 / 1 across), group titles in the display face with a navy
+  rule. Checked 1440 (2 across at the 792px card) and 320 (1 across), no overflow.
   Rookie of the Year / All-Rookie Team (top 5) = DATA.rookies: total fantasy points, rookie =
   NBA games that season and none in the 10 seasons before (Sleeper's years_exp is wrong for
   some players, e.g. Amen Thompson, Yabusele); computed once per completed season, carried
@@ -1542,6 +1546,20 @@ dynasty). Static site on GitHub Pages; a GitHub Action rebuilds the data nightly
   position chips [data-kpos], cards drag between columns (kanbanDone: category / order / cut saved, custom: true; Taxi + IR stay
   synced), cut sort buttons, Customize categories. Checked 320 / 402 dark + desktop: all 3 tabs, swap, kanban drag, drawer moves,
   NBA view, no overflow, no script errors.
+  AVG LOCK ON CARDS (owner, Dec 31 2026): board cards show the lock line on its own row (.dcb-lk): "L 510 (10) · 51.0 avg" = locked
+  points this season (weeks locked) · per week locked (lockAll = any team, as before). Fits at 320 / 402 (no cut text).
+  ADVANCED VIEW (owner, Dec 31 2026: "a toggle for a more advanced view that makes every box larger and shows age, all positions he
+  can play" + picked "Role + recent form" of 4 stat groups; this week / value + status NOT chosen; lock habits added the same day): checkbox "Advanced
+  view" in the tools (chart mode, fantasy + NBA views), gm-dc-adv (synced via 'gm-dc-'); board gets .adv = bigger cards (268px, 52px
+  photo; full width <= 700px, 2-column grid <= 560px where the rank box is absolute). advLines(p): age · every Sleeper position
+  (posTxt) · NBA team; FP/G + "L5 N ▲/▼/▬" (last L5_GAMES 5 FINISHED games, ▲▼ at L5_EDGE 5% vs season, same as the Rosters card);
+  min · GS gs/gp (nba-starts, "—" until full) · usage %; usgRole name in italics; then the lock line. Recent games = loadDcL5(cur):
+  locks.js weekBoxes for the Sleeper state week + 2 before (league scoring, done games only), module cache DC_L5 10 min, read only
+  while Advanced is on ("L5 …" while loading). Checked 402 + 1440 (Fears 20 yrs PG/SG, L5 28.2 ▲ vs 25.9, 24.3% usg), no overflow.
+  LOCK HABITS (owner, same day: "add lock habits to the advanced view too"): lockHabits(p) line .dca-lock under the lock line = "LGS N
+  · Lk P% · Best X (Wk W)" (lgsCounts this season; Lk% = weeks locked / LGS capped at 100, "a lock is a start"; best = biggest
+  DL.playerWeeks row this season, ", live" for this week's Sleeper lock). Fantasy chart = this team's only (lockHere, "No starts or locks
+  for this team yet"); NBA chart = any team's. Checked Parma 402 (Sengun LGS 20 · Lk 50% · Best 66 Wk 4), HOU NBA view, no overflow.
   EVERYONE HEALTHY (owner, Dec 31 2026: "look at how the team looks without injuries"; MyGM + MyGM+, own fantasy team only): green
   switch .dc-heal "✚ Everyone healthy" in the Depth Chart tools (DC.heal = which chart is open, this visit). On = renderDepth heals
   the player list (injury null, Sleeper IR -> bench, ESPN injuries ignored; p.wasIr / p.wasHurt -> green ".dcb-healed" chip "✚ IR" /

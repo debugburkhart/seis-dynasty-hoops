@@ -8058,3 +8058,37 @@ a.ib-p:hover { border-color: var(--navy-600); }
   .cmx-head .cmx-key { display: none; }
   .cmx-head .cmx-id h1 { font-size: 26px; }
 }
+
+/* ===== AWARD RACES: ALL-STARS LAYOUT (owner, Dec 31 2026: "the player name layout for all stars needs serious work") =====
+   The card held three lists inside a half-width column (~110px each), so names broke every few letters. The All-Stars card
+   now spans the whole row and its Guards / Forwards / Centers lists flow 3 / 2 / 1 across, each at least 260px wide. */
+.cm-races .card:has(.aw-stars) { grid-column: 1 / -1; }
+.cm-races .aw-stars { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 4px 28px; }
+.cm-races .aw-stars .aw-race-title { margin: 4px 0 2px; padding-bottom: 6px; border-bottom: 2px solid #0b1d3d; font: 800 16px/1 var(--head); color: #0b1d3d; text-transform: uppercase; letter-spacing: .02em; }
+.cm-races .aw-stars .aw-race li span { overflow-wrap: normal; word-break: normal; }
+.cm-races .aw-stars .aw-race li b { max-width: 50%; }
+
+/* Depth Chart cards: locked points + average per week locked on their own line (owner, Dec 31 2026) */
+.dcb-who small.dcb-lk { color: #0b1d3d; }
+.dcb-who small.dcb-lk b { font-weight: 800; }
+
+/* ===== DEPTH CHART ADVANCED VIEW (owner, Dec 31 2026: bigger cards, age + every position, role + recent form) ===== */
+.dcb-board.adv .dcb-card { grid-template-columns: auto 52px minmax(0, 1fr); align-items: start; width: 268px; padding: 8px 10px 8px 8px; gap: 8px; }
+.dcb-board.adv .dcb-ph { width: 52px; height: 52px; margin-top: 2px; }
+.dcb-board.adv .dcb-who { gap: 2px; }
+.dcb-board.adv .dcb-who b { font-size: 14px; }
+.dcb-board.adv .dcb-who small { white-space: normal; }
+.dcb-board.adv .dca-bio { color: #3d4d66; }
+.dcb-board.adv .dca-fp { color: #0b1d3d; }
+.dcb-board.adv .dca-fp b { font: 800 15px/1 var(--head); }
+.dca-l5 { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #eef2f7; color: #5b6b84; font-style: normal; font-weight: 700; white-space: nowrap; }
+.dca-l5.up { background: #e1f3e8; color: #1f7a50; }
+.dca-l5.down { background: #fde3df; color: #a33a26; }
+.dcb-board.adv .dca-rolename { font-style: italic; color: #7a560a; }
+.dcb-board.adv .dca-lock { color: var(--navy, #0b1f44); font-size: 11px; }
+.dcb-board.adv .dca-lock b { font-weight: 700; }
+@media (max-width: 700px) { .dcb-board.adv .dcb-card { width: 100%; } }
+@media (max-width: 560px) {
+  .dcb-board.adv .dcb-card { grid-template-columns: 52px minmax(0, 1fr); padding: 8px 10px 8px 8px; }
+  .dcb-board.adv .dcb-card .dcb-ph { width: 52px; height: 52px; margin-top: 12px; }
+}
